@@ -1,11 +1,32 @@
 import * as cheerio from 'cheerio';
 import axios from 'axios';
+import { casarPadroes, doMesmoOrgaoEDominio, padraoDecide, type PadraoAtivo } from './padroes/casar';
 
 export interface ResultadoExtracao {
   url: string | null;
   metodo: 'meta_tags' | 'link_direto' | 'html_parse' | 'ia_sugestao' | 'nao_encontrado';
   confianca: number; // 0-100
   motivo: string;
+  /** Só registro (observar): o que a escolha seria com os padrões em observar. Não muda a URL escolhida. */
+  observacao?: string;
+}
+
+/** Bônus para o candidato que casa um padrão que decide. */
+export const BONUS_PADRAO_DECIDE = 3;
+/** Penalidade para o candidato que não casa o padrão que decide do mesmo órgão e domínio. */
+export const PENALIDADE_FORA_DO_PADRAO = -2;
+
+/** Contexto de padrões para escolher o PDF. Sem ele, a escolha é a de sempre. */
+interface ContextoPadroes {
+  titulo?: string;
+  padroes?: PadraoAtivo[];
+  /** Órgão já normalizado (mesma chave dos padrões). */
+  orgao?: string;
+}
+
+interface EscolhaPdf {
+  url: string | null;
+  observacao?: string;
 }
 
 /**
@@ -15,7 +36,7 @@ export interface ResultadoExtracao {
 export async function extrairUrlPDF(
   html: string,
   url: string,
-  metadata?: { titulo?: string; descricao?: string }
+  metadata?: ContextoPadroes & { descricao?: string }
 ): Promise<ResultadoExtracao> {
   // Estratégia 1: Meta tags
   const urlMetaTags = extrairDasMetaTags(html);
@@ -29,13 +50,14 @@ export async function extrairUrlPDF(
   }
 
   // Estratégia 2: Links diretos com terminação .pdf
-  const urlLinkDireto = extrairDosLinksDiretos(html, url, metadata?.titulo);
-  if (urlLinkDireto) {
+  const linkDireto = extrairDosLinksDiretos(html, url, metadata);
+  if (linkDireto.url) {
     return {
-      url: urlLinkDireto,
+      url: linkDireto.url,
       metodo: 'link_direto',
       confianca: 95,
-      motivo: 'URL de PDF encontrada em link direto'
+      motivo: 'URL de PDF encontrada em link direto',
+      observacao: linkDireto.observacao,
     };
   }
 
@@ -57,7 +79,8 @@ export async function extrairUrlPDF(
       url: urlIA.url,
       metodo: 'ia_sugestao',
       confianca: urlIA.confianca || 70,
-      motivo: 'URL encontrada por busca final de links'
+      motivo: 'URL encontrada por busca final de links',
+      observacao: urlIA.observacao,
     };
   }
 
@@ -129,15 +152,59 @@ function resolverAbsoluta(href: string, baseUrl: string): string {
 function escolherMelhorPdf(
   candidatos: { href: string; texto: string }[],
   baseUrl: string,
-  titulo = ''
+  ctx: ContextoPadroes = {}
+): EscolhaPdf {
+  const padroes = ctx.padroes ?? [];
+  const url = escolherComDecisores(candidatos, baseUrl, ctx, padroes.filter(padraoDecide));
+  if (padroes.length === 0) return { url };
+
+  // Observar: a escolha como se os padrões em observar também decidissem. Só registra a diferença.
+  const observados = padroes.filter((p) => p.origem !== 'semente');
+  const urlObservada = escolherComDecisores(candidatos, baseUrl, ctx, observados);
+  if (urlObservada === url) return { url };
+
+  const alvo = { url: urlObservada ?? '', orgao: ctx.orgao ?? '', dominio: dominioDeUrl(urlObservada ?? '') };
+  const padraoCitado = casarPadroes(alvo, observados.filter((p) => p.modo === 'observar'))[0];
+  return {
+    url,
+    observacao: `[observar] padrão #${padraoCitado?.id ?? '?'} escolheria ${urlObservada ?? 'nenhum PDF'} em vez de ${url ?? 'nenhum PDF'} (só registro)`,
+  };
+}
+
+function dominioDeUrl(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Pontuação do texto (título e âncora) mais o ajuste do padrão. Sem padrão do órgão e domínio, o ajuste é zero.
+ * Um candidato que casa um padrão que decide ganha bônus; o que não casa, num domínio com padrão, perde pontos.
+ */
+function ajustePorPadrao(url: string, orgao: string, decisores: PadraoAtivo[]): number {
+  const alvo = { url, orgao, dominio: dominioDeUrl(url) };
+  if (casarPadroes(alvo, decisores).length > 0) return BONUS_PADRAO_DECIDE;
+  if (decisores.some((p) => doMesmoOrgaoEDominio(p, alvo))) return PENALIDADE_FORA_DO_PADRAO;
+  return 0;
+}
+
+function escolherComDecisores(
+  candidatos: { href: string; texto: string }[],
+  baseUrl: string,
+  ctx: ContextoPadroes,
+  decisores: PadraoAtivo[]
 ): string | null {
   let melhor: { url: string; pontos: number } | null = null;
   for (const candidato of candidatos) {
     if (!candidato.href) continue;
-    const pontos = pontuarLinkPdf(candidato.texto, candidato.href, titulo);
-    if (pontos < 0) continue;
+    const pontosTexto = pontuarLinkPdf(candidato.texto, candidato.href, ctx.titulo);
+    if (pontosTexto < 0) continue;
+    const absoluta = resolverAbsoluta(candidato.href, baseUrl);
+    const pontos = pontosTexto + ajustePorPadrao(absoluta, ctx.orgao ?? '', decisores);
     if (!melhor || pontos > melhor.pontos) {
-      melhor = { url: resolverAbsoluta(candidato.href, baseUrl), pontos };
+      melhor = { url: absoluta, pontos };
     }
   }
   return melhor ? melhor.url : null;
@@ -146,13 +213,13 @@ function escolherMelhorPdf(
 /**
  * Estratégia 2: Procura links com terminação .pdf e escolhe o que mais parece o edital
  */
-function extrairDosLinksDiretos(html: string, baseUrl: string, titulo = ''): string | null {
+function extrairDosLinksDiretos(html: string, baseUrl: string, ctx: ContextoPadroes = {}): EscolhaPdf {
   const $ = cheerio.load(html);
   const candidatos = $('a[href*=".pdf"]').toArray().map(el => ({
     href: $(el).attr('href') || '',
     texto: $(el).text(),
   }));
-  return escolherMelhorPdf(candidatos, baseUrl, titulo);
+  return escolherMelhorPdf(candidatos, baseUrl, ctx);
 }
 
 /**
@@ -210,24 +277,24 @@ function extrairDoHTMLParse(html: string, baseUrl: string): string | null {
 function extrairComIA(
   html: string,
   url: string,
-  metadata?: { titulo?: string; descricao?: string }
-): { url: string | null; confianca?: number } | null {
+  metadata?: ContextoPadroes
+): { url: string | null; confianca?: number; observacao?: string } | null {
   const $ = cheerio.load(html);
 
   // Passo 1: Buscar <a> onde href termina em .pdf, escolhendo o que mais parece o edital
   const links = $('a').toArray().map(el => ({ href: $(el).attr('href') || '', texto: $(el).text() }));
   const pdfs = links.filter(l => l.href.toLowerCase().endsWith('.pdf'));
-  const escolhidoPdf = escolherMelhorPdf(pdfs, url, metadata?.titulo);
-  if (escolhidoPdf) {
-    return { url: escolhidoPdf, confianca: 80 };
+  const escolhidoPdf = escolherMelhorPdf(pdfs, url, metadata);
+  if (escolhidoPdf.url) {
+    return { url: escolhidoPdf.url, confianca: 80, observacao: escolhidoPdf.observacao };
   }
 
   // Passo 2 (fallback): Buscar <a> cujo texto contém palavras-chave
   const palavrasChave = ['baixar', 'edital', 'anexo', 'documento'];
   const comPalavraChave = links.filter(l => palavrasChave.some(p => l.texto.toLowerCase().includes(p)));
-  const escolhidoPorTexto = escolherMelhorPdf(comPalavraChave, url, metadata?.titulo);
-  if (escolhidoPorTexto) {
-    return { url: escolhidoPorTexto, confianca: 60 };
+  const escolhidoPorTexto = escolherMelhorPdf(comPalavraChave, url, metadata);
+  if (escolhidoPorTexto.url) {
+    return { url: escolhidoPorTexto.url, confianca: 60, observacao: escolhidoPorTexto.observacao };
   }
 
   return null;

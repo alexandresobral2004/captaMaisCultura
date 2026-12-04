@@ -8,6 +8,8 @@
 
 import * as schema from './schema';
 import { criarFTS, criarTabelas, migrarSchema } from './ddl';
+import type { SQL } from 'drizzle-orm';
+import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core';
 import { drizzle as drizzleSQLite } from 'drizzle-orm/better-sqlite3';
 import { drizzle as drizzlePg } from 'drizzle-orm/postgres-js';
 import BetterSQLite from 'better-sqlite3';
@@ -20,6 +22,11 @@ import { ativarWal } from './sqlite-wal';
 export type AppDb = ReturnType<typeof drizzleSQLite<typeof schema>>;
 
 const DATABASE_URL = process.env.DATABASE_URL ?? '';
+
+/** Decide o banco pela URL, do mesmo jeito que a conexão. */
+export function ehPostgres(): boolean {
+  return (process.env.DATABASE_URL ?? '').startsWith('postgres');
+}
 
 function criarConexaoSQLite() {
   const DB_PATH = process.env.DATABASE_PATH || join(process.cwd(), 'data', 'db', 'editais.db');
@@ -34,7 +41,19 @@ function criarConexaoSQLite() {
   sqlite.pragma('cache_size = -64000');
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const _db = drizzleSQLite(sqlite as any, { schema: schema as any });
+  const drizzleDb = drizzleSQLite(sqlite as any, { schema: schema as any });
+  // Mesmo contrato do Postgres (usado pela busca manual e pela recuperação de órfãos): execute() devolve linhas
+  // e transaction() aceita callback assíncrono. shortcut: sem BEGIN em SQLite; a conexão é única e o dev tem um usuário.
+  // Subir para transação real se houver escrita concorrente no banco local.
+  const _db = Object.assign(drizzleDb, {
+    execute: async (query: SQL) => {
+      const { sql: texto, params } = new SQLiteSyncDialect().sqlToQuery(query);
+      const stmt = sqlite.prepare(texto);
+      // Instruções que devolvem linhas (SELECT, INSERT ... RETURNING) usam all(); as demais, run()
+      return stmt.reader ? stmt.all(...params) : stmt.run(...params);
+    },
+    transaction: async <T>(fn: (tx: typeof drizzleDb) => Promise<T>) => fn(drizzleDb),
+  });
 
   if (typeof window === 'undefined') {
     try {

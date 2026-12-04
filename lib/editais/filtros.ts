@@ -11,6 +11,8 @@ export interface FiltrosEditais {
   tiposEdital: string[];
   abrangencias: string[];
   ordenacao: 'recentes' | 'antigos';
+  /** Lista só os inválidos (validação manual). Desligado, eles saem da lista padrão. */
+  mostrarInvalidos: boolean;
 }
 
 export const FILTROS_INICIAIS: FiltrosEditais = {
@@ -21,6 +23,7 @@ export const FILTROS_INICIAIS: FiltrosEditais = {
   tiposEdital: [],
   abrangencias: [],
   ordenacao: 'recentes',
+  mostrarInvalidos: false,
 };
 
 /** Normaliza texto para comparação: sem acentos, minúsculo e com espaços colapsados. */
@@ -37,6 +40,10 @@ export function normalizarBusca(texto: string): string {
 export function filtrarEOrdenarEditais(editais: Edital[], filtros: FiltrosEditais): Edital[] {
 return editais.filter(edital => {
   if (edital.statusAnalise === 'descartado') return false; // Esconde os descartados
+
+  // Validação manual: inválido some da lista padrão; com "Mostrar inválidos" a lista traz só eles
+  const ehInvalido = edital.validacaoEdital === 'invalido';
+  if (filtros.mostrarInvalidos ? !ehInvalido : ehInvalido) return false;
 
   // Busca ignora maiúsculas, acentos e quebras de linha do PDF; cobre o texto completo, não só a descrição
   const termo = normalizarBusca(filtros.busca);

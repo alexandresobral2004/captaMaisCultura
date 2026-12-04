@@ -49,6 +49,10 @@ function formatarValorBRL(valor: string | number | null | undefined): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(num);
 }
 
+/** Rótulo da validação manual; NULL é "Não avaliado". */
+const rotuloValidacao = (valor: 'valido' | 'invalido' | null | undefined): string =>
+  valor === 'valido' ? 'Válido' : valor === 'invalido' ? 'Inválido' : 'Não avaliado';
+
 export default function EditaisPage() {
   const [editais, setEditais] = useState<Edital[]>([]);
   const [loading, setLoading] = useState(true);
@@ -260,6 +264,49 @@ export default function EditaisPage() {
     } finally {
       setExcluindoLote(false);
       setConfirmarLote(null);
+    }
+  };
+
+  // Validação manual: só admin e editor marcam; o leitor vê o selo. O servidor também barra.
+  const [papelUsuario, setPapelUsuario] = useState<string | null>(null);
+  const [validandoId, setValidandoId] = useState<string | null>(null);
+  const [invalidando, setInvalidando] = useState<{ id: string; motivo: string } | null>(null);
+  const [sugestao, setSugestao] = useState<{ id: string; palavras: string[]; regex: string | null } | null>(null);
+  const podeValidar = papelUsuario === 'admin' || papelUsuario === 'editor';
+
+  useEffect(() => {
+    fetch('/api/v1/usuarios/me')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((dados) => setPapelUsuario(dados?.role ?? null))
+      .catch(() => setPapelUsuario(null));
+  }, []);
+
+  const aplicarValidacao = async (id: string, status: 'valido' | 'invalido', motivo?: string) => {
+    setValidandoId(id);
+    setError(null);
+    setSugestao(null);
+    try {
+      const corpo = status === 'invalido' && motivo?.trim() ? { status, motivo: motivo.trim() } : { status };
+      const res = await fetch(`/api/v1/editais/${id}/validacao`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(corpo),
+      });
+      const dados = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(dados?.error ?? 'Não foi possível salvar a validação. Tente de novo.');
+        return;
+      }
+      setEditais(prev => prev.map(e => e.id === id ? { ...e, validacaoEdital: status, validacaoEditalMotivo: corpo.motivo ?? null } : e));
+      setInvalidando(null);
+      const dadosSugestao = dados?.data?.sugestao;
+      if (status === 'invalido' && dadosSugestao) {
+        setSugestao({ id, palavras: dadosSugestao.palavrasAusentes ?? [], regex: dadosSugestao.regexExclusao ?? null });
+      }
+    } catch {
+      setError('Erro de conexão ao salvar a validação. Tente de novo.');
+    } finally {
+      setValidandoId(null);
     }
   };
 
@@ -553,6 +600,52 @@ export default function EditaisPage() {
                             <option value="Outros">📁 Outros</option>
                           </select>
                         </div>
+                        <div onClick={(e) => e.stopPropagation()} style={{ marginTop: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <span className="text-xs text-slate-500 font-medium dark:text-slate-400">Validação:</span>
+                          {podeValidar ? (
+                            <select
+                              aria-label={`Validação do edital ${edital.titulo}`}
+                              value={edital.validacaoEdital ?? ''}
+                              disabled={validandoId === edital.id}
+                              onChange={(e) => {
+                                if (e.target.value === 'invalido') setInvalidando({ id: edital.id, motivo: '' });
+                                else if (e.target.value === 'valido') aplicarValidacao(edital.id, 'valido');
+                              }}
+                              className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium text-slate-800 dark:text-slate-200"
+                            >
+                              <option value="" disabled>Não avaliado</option>
+                              <option value="valido">Válido</option>
+                              <option value="invalido">Inválido</option>
+                            </select>
+                          ) : (
+                            <span className="text-xs font-medium text-slate-800 dark:text-slate-200">{rotuloValidacao(edital.validacaoEdital)}</span>
+                          )}
+                          {validandoId === edital.id && <span className="text-xs text-slate-500">Salvando…</span>}
+                        </div>
+                        {invalidando?.id === edital.id && (
+                          <div onClick={(e) => e.stopPropagation()} style={{ marginTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                            <label htmlFor={`motivo-${edital.id}`} className="text-xs font-medium text-slate-700 dark:text-slate-300">Motivo (opcional)</label>
+                            <input
+                              id={`motivo-${edital.id}`}
+                              type="text"
+                              maxLength={500}
+                              value={invalidando.motivo}
+                              onChange={(e) => setInvalidando({ id: edital.id, motivo: e.target.value })}
+                              className="text-sm border border-slate-300 dark:border-slate-600 rounded px-2 py-1 bg-white dark:bg-slate-800"
+                            />
+                            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+                              <button type="button" onClick={() => setInvalidando(null)} className="text-xs px-3 py-1 rounded border border-slate-300 text-slate-700">Cancelar</button>
+                              <button type="button" onClick={() => aplicarValidacao(edital.id, 'invalido', invalidando.motivo)} disabled={validandoId === edital.id} className="text-xs px-3 py-1 rounded bg-red-600 text-white font-medium">Marcar como inválido</button>
+                            </div>
+                          </div>
+                        )}
+                        {sugestao?.id === edital.id && (
+                          <div role="status" onClick={(e) => e.stopPropagation()} className="text-xs text-slate-700 dark:text-slate-300" style={{ marginTop: '0.5rem' }}>
+                            <p>Edital marcado como inválido e o link não será baixado de novo.</p>
+                            {sugestao.palavras.length > 0 && <p>Palavras do título ausentes nos válidos: {sugestao.palavras.join(', ')}</p>}
+                            {sugestao.regex && <p>Padrão de exclusão sugerido: <code>{sugestao.regex}</code></p>}
+                          </div>
+                        )}
                       </CardHeader>
                       
                       <CardContent style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'between' }}>

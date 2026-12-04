@@ -347,6 +347,78 @@ export function criarTabelas(sqlite: Database.Database) {
     }
 
     sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS itens_baixados (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      edital_id TEXT NOT NULL,
+      job_id TEXT,
+      portal TEXT,
+      titulo TEXT,
+      url_origem TEXT,
+      url_documento TEXT,
+      dominio TEXT,
+      fonte TEXT,
+      formato TEXT,
+      tipo_item TEXT NOT NULL,
+      tipo_confianca REAL,
+      tipo_motivo TEXT,
+      tamanho_bytes INTEGER,
+      hash_sha256 TEXT,
+      chave_armazenamento TEXT,
+      cabecalho TEXT,
+      palavras_chave TEXT,
+      decisao_documento TEXT,
+      motivo_documento TEXT,
+      status_validacao TEXT NOT NULL DEFAULT 'pendente',
+      validado_por TEXT,
+      validado_em TEXT,
+      motivo_validacao TEXT,
+      padrao_id TEXT,
+      criado_em TEXT,
+      atualizado_em TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_itens_baixados_status_criado ON itens_baixados(status_validacao, criado_em);
+    CREATE INDEX IF NOT EXISTS idx_itens_baixados_tipo_item ON itens_baixados(tipo_item);
+    CREATE INDEX IF NOT EXISTS idx_itens_baixados_dominio ON itens_baixados(dominio);
+    CREATE UNIQUE INDEX IF NOT EXISTS uniq_itens_baixados_edital_hash ON itens_baixados(edital_id, hash_sha256);
+    CREATE TABLE IF NOT EXISTS padroes_edital (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      dominio TEXT NOT NULL,
+      tipo_item TEXT NOT NULL,
+      regex_url TEXT,
+      regex_cabecalho TEXT,
+      palavras_obrigatorias TEXT,
+      palavras_proibidas TEXT,
+      origem TEXT NOT NULL DEFAULT 'gerado',
+      modo TEXT NOT NULL DEFAULT 'observar',
+      ativo INTEGER NOT NULL DEFAULT 0,
+      amostras INTEGER NOT NULL DEFAULT 0,
+      acertos INTEGER NOT NULL DEFAULT 0,
+      falsos_positivos INTEGER NOT NULL DEFAULT 0,
+      recall REAL,
+      avaliado_em TEXT,
+      criado_em TEXT,
+      atualizado_em TEXT,
+      orgao TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_padroes_edital_ativo_dominio ON padroes_edital(ativo, dominio);
+    CREATE TABLE IF NOT EXISTS links_bloqueados (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      chave TEXT NOT NULL,
+      url_original TEXT NOT NULL,
+      dominio TEXT NOT NULL,
+      edital_id TEXT,
+      titulo TEXT,
+      motivo TEXT,
+      criado_por TEXT,
+      etapa_liberou TEXT,
+      diagnostico TEXT,
+      sugestao TEXT,
+      ativo INTEGER NOT NULL DEFAULT 1,
+      criado_em TEXT,
+      atualizado_em TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS uniq_links_bloqueados_chave ON links_bloqueados(chave);
+    CREATE INDEX IF NOT EXISTS idx_links_bloqueados_dominio_ativo ON links_bloqueados(dominio, ativo);
     CREATE TABLE IF NOT EXISTS portais (
       id TEXT PRIMARY KEY,
       nome TEXT NOT NULL,
@@ -425,7 +497,7 @@ export function migrarSchema(sqlite: Database.Database) {
     }
 
     // Migração: revisão humana (aba "Revisão Humana" filtrava por um campo que não era gravado)
-    for (const [coluna, tipo] of [['status_revisao', 'TEXT'], ['validado_manualmente', 'INTEGER'], ['data_aprovacao', 'TEXT']] as const) {
+    for (const [coluna, tipo] of [['status_revisao', 'TEXT'], ['validado_manualmente', 'INTEGER'], ['data_aprovacao', 'TEXT'], ['validacao_edital', 'TEXT'], ['validacao_edital_por', 'TEXT'], ['validacao_edital_em', 'TEXT'], ['validacao_edital_motivo', 'TEXT']] as const) {
       if (!columns.some((col: any) => col.name === coluna)) {
         sqlite.exec(`ALTER TABLE editais ADD COLUMN ${coluna} ${tipo}`);
         // Editais já analisados entram na fila de revisão, como acontece após cada nova análise
@@ -433,6 +505,8 @@ export function migrarSchema(sqlite: Database.Database) {
         console.log(`✅ Migração: coluna ${coluna} adicionada`);
       }
     }
+
+    sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_editais_validacao_edital ON editais(validacao_edital)`);
 
     // Migração: adicionar coluna codigo na tabela editais
     const hasCodigo = columns.some((col: any) => col.name === 'codigo');
@@ -442,6 +516,15 @@ export function migrarSchema(sqlite: Database.Database) {
       sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_editais_codigo_unique ON editais(codigo)`);
       console.log('✅ Migração: coluna codigo adicionada à tabela editais');
     }
+
+    // Padrões: a chave passa a incluir o órgão. Bancos antigos ganham a coluna e perdem o índice antigo.
+    const colunasPadroes = (sqlite.prepare("PRAGMA table_info(padroes_edital)").all() as { name: string }[]).map((col) => col.name);
+    if (!colunasPadroes.includes('orgao')) {
+      sqlite.exec(`ALTER TABLE padroes_edital ADD COLUMN orgao TEXT NOT NULL DEFAULT ''`);
+      console.log('✅ Migração: coluna orgao adicionada à tabela padroes_edital');
+    }
+    sqlite.exec(`DROP INDEX IF EXISTS uniq_padroes_edital_dominio_tipo_origem`);
+    sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_padroes_edital_orgao_dominio_tipo_origem ON padroes_edital(orgao, dominio, tipo_item, origem)`);
 
     // Migração: adicionar coluna fontes na tabela projetos
     const projColumns = sqlite.prepare("PRAGMA table_info(projetos)").all() as any[];

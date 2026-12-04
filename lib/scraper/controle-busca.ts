@@ -1,7 +1,7 @@
 import type BetterSqlite3 from 'better-sqlite3';
 import crypto from 'crypto';
 import { and, eq, sql } from 'drizzle-orm';
-import { db } from '../database/db';
+import { db, ehPostgres } from '../database/db';
 import type { Consulta } from '../database/consulta';
 import { buscasEditais } from '../database/schema';
 import { JobRepository, TEMPO_PENDENTE_MS, TEMPO_SEM_ATUALIZACAO_MS, MENSAGEM_WORKER_INDISPONIVEL } from '../jobs/job-repository';
@@ -185,7 +185,8 @@ const LOCK_INICIO_BUSCA = 'busca_manual_inicio';
 export async function iniciarBuscaManualAsync(agora = new Date()): Promise<InicioBuscaManual> {
   try {
     return await db.transaction(async (tx: Consulta) => {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${LOCK_INICIO_BUSCA}))`);
+      // Trava entre processos existe só no Postgres; no SQLite local não há concorrência entre processos a serializar
+      if (ehPostgres()) await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${LOCK_INICIO_BUSCA}))`);
       const situacao = await situacaoDaBuscaAsync(agora, tx);
       if (situacao.emAndamento) return { ok: false as const, motivo: 'em_andamento' as const, situacao };
       if (situacao.restantes <= 0) return { ok: false as const, motivo: 'limite' as const, situacao };

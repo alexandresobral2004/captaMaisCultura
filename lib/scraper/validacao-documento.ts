@@ -72,7 +72,7 @@ export interface ResultadoValidacao {
   /** valido: segue para análise; duvida: uma pessoa revisa; descartado: não é edital. */
   decisao: 'valido' | 'duvida' | 'descartado';
   /** 'regra' = decidido pelas palavras; 'jev' = decidido pelo Jev. */
-  etapa: 'regra' | 'jev';
+  etapa: 'regra' | 'jev' | 'padrao';
   motivo: string;
   termos: string[];
   /** Nomes dos grupos de palavras presentes (alimentam a camada C4 da pontuação). */
@@ -161,7 +161,8 @@ export function verificarPertinencia(titulo: string, texto: string): { situacao:
  */
 export async function validarDocumentoEdital(
   doc: { titulo: string; orgao: string; texto: string; editalId?: string },
-  julgar: JulgarEdital | null = jevDisponivel() ? julgarComJev : null
+  julgar: JulgarEdital | null = jevDisponivel() ? julgarComJev : null,
+  opcoes: { padraoConfirma?: { id: number } } = {}
 ): Promise<ResultadoValidacao> {
   const pertinencia = verificarPertinencia(doc.titulo, doc.texto);
   if (pertinencia.situacao === 'outro_edital') {
@@ -174,7 +175,9 @@ export async function validarDocumentoEdital(
     };
   }
 
-  const resultado = await classificarDocumento(doc, julgar);
+  // Padrão que confirma dispensa o Jev, mas só depois de passar pela regra de grupos (sem ela, cai no fluxo normal)
+  const confirmadoPorPadrao = opcoes.padraoConfirma ? aceitarPorPadrao(doc, opcoes.padraoConfirma.id) : null;
+  const resultado = confirmadoPorPadrao ?? (await classificarDocumento(doc, julgar));
   if (pertinencia.situacao === 'nao_cita' && resultado.decisao === 'valido') {
     return {
       ...resultado,
@@ -183,6 +186,20 @@ export async function validarDocumentoEdital(
     };
   }
   return resultado;
+}
+
+/** Válido por padrão, sem Jev. Devolve null quando não há grupos suficientes (a regra decide). */
+function aceitarPorPadrao(doc: { texto: string }, padraoId: number): ResultadoValidacao | null {
+  const { termos } = buscarSinaisDeEdital(doc.texto);
+  if (termos.length < MINIMO_DE_GRUPOS) return null;
+  const palavras = termos.map(t => t.palavra);
+  return {
+    decisao: 'valido',
+    etapa: 'padrao',
+    motivo: `Padrão #${padraoId} confirmou o cabeçalho; Jev não consultado`,
+    termos: palavras,
+    grupos: termos.map(t => t.grupo),
+  };
 }
 
 async function classificarDocumento(

@@ -88,7 +88,8 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith('/api/v1/usuarios') ||
       pathname.startsWith('/api/v1/filtros') ||
       pathname.startsWith('/api/v1/portais') ||
-      pathname.startsWith('/api/v1/prompts')
+      pathname.startsWith('/api/v1/prompts') ||
+      pathname.startsWith('/api/v1/itens-baixados')
     ));
 
   if (isRestrictedRoute) {

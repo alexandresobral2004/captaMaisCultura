@@ -76,6 +76,18 @@ export function FiltrosEditaisSidebar({ filtros, onChange }: FiltrosEditaisSideb
           </div>
 
           <div className="filters-section">
+            <label className="filters-section-title">Validação</label>
+            <label className="checkbox-item" style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={filtros.mostrarInvalidos}
+                onChange={(e) => atualizar({ mostrarInvalidos: e.target.checked })}
+              />
+              Mostrar inválidos
+            </label>
+          </div>
+
+          <div className="filters-section">
             <label className="filters-section-title">Abrangência</label>
             <div className="checkbox-group">
               {([['Ceará', 'Ceará'], ['Nordeste', 'Nordeste'], ['Brasil', 'Brasil (todo o país)']] as const).map(([valor, rotulo]) => (

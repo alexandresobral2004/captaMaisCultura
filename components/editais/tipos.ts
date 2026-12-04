@@ -11,6 +11,9 @@ export interface Edital {
   codigo?: string;
   criadoEm?: string;
   statusAnalise?: 'pendente' | 'pdf_baixado' | 'analisado' | 'sem_pdf' | 'descartado' | 'erro';
+  /** Validação manual (admin/editor). Inválido sai da lista padrão. NULL = não avaliado. */
+  validacaoEdital?: 'valido' | 'invalido' | null;
+  validacaoEditalMotivo?: string | null;
   erroAnalise?: string;
   fonteConteudo?: string;
   analiseIA?: {

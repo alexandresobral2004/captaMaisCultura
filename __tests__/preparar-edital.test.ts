@@ -6,6 +6,8 @@ vi.mock('../lib/scraper/pdf-downloader', () => ({
     texto: 'EDITAL Nº 1/2026. Do objeto. Inscrições. Prazo.',
     caminhoArquivo: '/caminho/que/nao/existe.pdf',
     pdfUrlEncontrada: 'https://x.gov.br/edital.pdf',
+    contentType: 'application/pdf',
+    assinaturaPdf: true,
   })),
 }));
 vi.mock('../lib/scraper/validacao-documento', () => ({
@@ -29,6 +31,23 @@ describe('prepararEdital', () => {
     const r = await prepararEdital({ ...base });
     expect(r.campos.statusAnalise).toBe('pendente');
     expect(r.pdfEncontrado).toBe(true);
+  });
+
+  it('cada download gera exatamente um evento na fase download e nenhuma linha [TIPO] no console', async () => {
+    // O console é espelhado pelo JobRunner como evento de busca: a linha [TIPO] duplicaria o registro.
+    const { pipelineLogger } = await import('../lib/scraper/pipeline-logger');
+    const spyEvento = vi.spyOn(pipelineLogger, 'logTipoItem');
+    const spyConsole = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      await prepararEdital({ ...base });
+      const linhasTipo = spyConsole.mock.calls.filter(args => String(args[0]).includes('[TIPO]'));
+      expect(linhasTipo).toHaveLength(0);
+      expect(spyEvento).toHaveBeenCalledTimes(1);
+      expect(spyEvento.mock.calls[0][0].tipoItem).toBe('edital_pdf');
+    } finally {
+      spyEvento.mockRestore();
+      spyConsole.mockRestore();
+    }
   });
 
   it('mantém a dúvida da triagem mesmo quando o documento é confirmado', async () => {

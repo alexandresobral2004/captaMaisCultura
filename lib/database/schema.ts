@@ -86,6 +86,12 @@ export const editais = pgTable('editais', {
   deletedAt: text('deleted_at'), // NULL = ativo, timestamp = deletado (soft-delete)
   bloqueado: boolean('bloqueado').notNull().default(false), // excluído como "não é edital": nunca mais baixado
 
+  // Validação manual do edital (admin/editor). NULL = não avaliado. Distinta de status_revisao (análise de IA).
+  validacaoEdital: text('validacao_edital'), // 'valido' | 'invalido' | NULL
+  validacaoEditalPor: text('validacao_edital_por'),
+  validacaoEditalEm: text('validacao_edital_em'), // ISO, preenchido no código
+  validacaoEditalMotivo: text('validacao_edital_motivo'),
+
   // Codigo de identificacao (EDT-001, EDT-002, etc.)
   codigo: text('codigo').unique(),
   categoriaArea: text('categoria_area').notNull().default('Cultura'),
@@ -98,6 +104,7 @@ export const editais = pgTable('editais', {
     tecnologiaIdx: index('idx_editais_tecnologia').on(table.tecnologiaFoco),
     criadoEmIdx: index('idx_editais_criado_em').on(table.criadoEm),
     deletedAtIdx: index('idx_editais_deleted_at').on(table.deletedAt),
+    validacaoEditalIdx: index('idx_editais_validacao_edital').on(table.validacaoEdital),
   };
 });
 
@@ -696,4 +703,97 @@ export const funilDecisoes = pgTable('funil_decisoes', {
   probabilidade: real('probabilidade'),
 }, (table) => ({
   etapaIdx: index('idx_funil_decisoes_etapa').on(table.etapa, table.resultado),
+}));
+
+// ============================================================
+// TABELA ITENS_BAIXADOS (tipo e validação de cada documento baixado)
+// Sem FK: o edital pode ser apagado e o registro de validação fica.
+// ============================================================
+export const itensBaixados = pgTable('itens_baixados', {
+  id: serial('id').primaryKey(),
+  editalId: text('edital_id').notNull(),
+  jobId: text('job_id'),
+  portal: text('portal'),
+  titulo: text('titulo'),
+  urlOrigem: text('url_origem'),
+  urlDocumento: text('url_documento'),
+  dominio: text('dominio'),
+  fonte: text('fonte'),
+  formato: text('formato'),
+  tipoItem: text('tipo_item').notNull(),
+  tipoConfianca: real('tipo_confianca'),
+  tipoMotivo: text('tipo_motivo'),
+  tamanhoBytes: integer('tamanho_bytes'),
+  hashSha256: text('hash_sha256'),
+  chaveArmazenamento: text('chave_armazenamento'),
+  cabecalho: text('cabecalho'),
+  palavrasChave: text('palavras_chave'),
+  decisaoDocumento: text('decisao_documento'),
+  motivoDocumento: text('motivo_documento'),
+  statusValidacao: text('status_validacao').notNull().default('pendente'),
+  validadoPor: text('validado_por'),
+  validadoEm: text('validado_em'),
+  motivoValidacao: text('motivo_validacao'),
+  padraoId: text('padrao_id'),
+  criadoEm: text('criado_em').$defaultFn(agoraIso),
+  atualizadoEm: text('atualizado_em').$defaultFn(agoraIso),
+}, (table) => ({
+  statusCriadoIdx: index('idx_itens_baixados_status_criado').on(table.statusValidacao, table.criadoEm),
+  tipoItemIdx: index('idx_itens_baixados_tipo_item').on(table.tipoItem),
+  dominioIdx: index('idx_itens_baixados_dominio').on(table.dominio),
+  // Mesmo edital com o mesmo arquivo é um único item (o upsert depende disto)
+  editalHashUnico: uniqueIndex('uniq_itens_baixados_edital_hash').on(table.editalId, table.hashSha256),
+}));
+
+// ============================================================
+// TABELA PADROES_EDITAL (regras aprendidas de domínio + tipo de item)
+// Sem FK: o padrão é independente dos itens. Nasce em 'observar' e inativo.
+// ============================================================
+export const padroesEdital = pgTable('padroes_edital', {
+  id: serial('id').primaryKey(),
+  orgao: text('orgao').notNull().default(''),
+  dominio: text('dominio').notNull(),
+  tipoItem: text('tipo_item').notNull(),
+  regexUrl: text('regex_url'),
+  regexCabecalho: text('regex_cabecalho'),
+  palavrasObrigatorias: text('palavras_obrigatorias'),
+  palavrasProibidas: text('palavras_proibidas'),
+  origem: text('origem').notNull().default('gerado'),
+  modo: text('modo').notNull().default('observar'),
+  ativo: boolean('ativo').notNull().default(false),
+  amostras: integer('amostras').notNull().default(0),
+  acertos: integer('acertos').notNull().default(0),
+  falsosPositivos: integer('falsos_positivos').notNull().default(0),
+  recall: real('recall'),
+  avaliadoEm: text('avaliado_em'),
+  criadoEm: text('criado_em').$defaultFn(agoraIso),
+  atualizadoEm: text('atualizado_em').$defaultFn(agoraIso),
+}, (table) => ({
+  orgaoDominioTipoOrigemUnico: uniqueIndex('uniq_padroes_edital_orgao_dominio_tipo_origem')
+    .on(table.orgao, table.dominio, table.tipoItem, table.origem),
+  ativoDominioIdx: index('idx_padroes_edital_ativo_dominio').on(table.ativo, table.dominio),
+}));
+
+// ============================================================
+// TABELA LINKS_BLOQUEADOS (links que nunca serão baixados de novo)
+// Sem FK: o edital pode ser apagado e o bloqueio fica. Chave exata (URL normalizada), nunca do domínio.
+// ============================================================
+export const linksBloqueados = pgTable('links_bloqueados', {
+  id: serial('id').primaryKey(),
+  chave: text('chave').notNull(),
+  urlOriginal: text('url_original').notNull(),
+  dominio: text('dominio').notNull(),
+  editalId: text('edital_id'),
+  titulo: text('titulo'),
+  motivo: text('motivo'),
+  criadoPor: text('criado_por'),
+  etapaLiberou: text('etapa_liberou'),
+  diagnostico: text('diagnostico'), // JSON
+  sugestao: text('sugestao'), // JSON
+  ativo: boolean('ativo').notNull().default(true),
+  criadoEm: text('criado_em').$defaultFn(agoraIso),
+  atualizadoEm: text('atualizado_em').$defaultFn(agoraIso),
+}, (table) => ({
+  chaveUnica: uniqueIndex('uniq_links_bloqueados_chave').on(table.chave),
+  dominioAtivoIdx: index('idx_links_bloqueados_dominio_ativo').on(table.dominio, table.ativo),
 }));

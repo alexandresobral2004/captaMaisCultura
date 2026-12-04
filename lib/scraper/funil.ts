@@ -3,7 +3,8 @@ import { sql } from 'drizzle-orm';
 import { db } from '../database/db';
 import { funilDecisoes } from '../database/schema';
 
-export type EtapaFunil = 'triagem' | 'duplicado' | 'fora_escopo' | 'documento' | 'pontuacao';
+/** `reconhecimento`: a URL casou um padrão ativo (só registro; nunca muda a decisão). */
+export type EtapaFunil = 'triagem' | 'duplicado' | 'fora_escopo' | 'documento' | 'padrao' | 'pontuacao' | 'reconhecimento';
 /** `duplicado`: já existia no banco ou foi excluído antes; não é uma decisão de qualidade, então não entra em descartado. */
 export type ResultadoFunil = 'passou' | 'duvida' | 'descartado' | 'duplicado';
 
@@ -52,7 +53,7 @@ export interface LinhaFunil {
   duplicado: number;
 }
 
-const ORDEM: EtapaFunil[] = ['triagem', 'duplicado', 'fora_escopo', 'documento', 'pontuacao'];
+const ORDEM: EtapaFunil[] = ['triagem', 'duplicado', 'fora_escopo', 'documento', 'padrao', 'pontuacao'];
 
 /** Quantos editais passaram, ficaram em dúvida ou caíram em cada etapa desde a data dada. */
 export function resumoDoFunil(sqlite: BetterSqlite3.Database, desde = '1970-01-01T00:00:00.000Z'): LinhaFunil[] {

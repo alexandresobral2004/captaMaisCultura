@@ -1,17 +1,36 @@
 import { randomUUID as uuidv4 } from 'crypto';
 import { db } from '../database/db';
 import { logsSistema } from '../database/schema';
+import type { FonteTexto, FormatoItem, TipoItem } from './tipo-item';
 
 /** No máximo uma gravação em lote por este intervalo. */
 const INTERVALO_GRAVACAO_MS = 1000;
 
 export type LogLevel = 'info' | 'success' | 'warning' | 'error' | 'step';
 
+/** Classificação e origem de um download, gravada na fase `download`. */
+export interface DetalhesTipoItem {
+  editalId: string;
+  portal: string;
+  titulo: string;
+  urlOrigem: string;
+  urlDocumento: string | null;
+  dominio: string | null;
+  fonte: FonteTexto;
+  formato: FormatoItem;
+  formatoSuspeito: boolean;
+  tipoItem: TipoItem;
+  tipoConfianca: number;
+  tipoMotivo: string;
+  tamanhoBytes: number;
+  hashSha256: string | null;
+}
+
 export interface PipelineLogEvent {
   id: string;
   ts: string;
   level: LogLevel;
-  phase: 'busca' | 'whitelist' | 'blacklist' | 'ia' | 'pipeline' | 'resultado';
+  phase: 'busca' | 'whitelist' | 'blacklist' | 'ia' | 'pipeline' | 'resultado' | 'download';
   editalId?: string;
   editalTitulo?: string;
   message: string;
@@ -19,6 +38,7 @@ export interface PipelineLogEvent {
   termosEncontrados?: string[];
   scoreNegativo?: number;
   scoreIA?: number;
+  detalhes?: DetalhesTipoItem;
 }
 
 type LinhaLog = typeof logsSistema.$inferInsert;
@@ -52,6 +72,10 @@ class PipelineLogger {
   /** Eventos seguintes ficam ligados a este job (o worker roda um job por vez). */
   iniciarJob(jobId: string) {
     this.jobAtual = jobId;
+  }
+
+  jobAtualId(): string | null {
+    return this.jobAtual;
   }
 
   private enfileirar(evento: PipelineLogEvent) {
@@ -174,6 +198,22 @@ class PipelineLogger {
       message: decisao === 'salvo' ? `💾 SALVO` : (decisao === 'erro' ? `🚫 ERRO` : `🚫 REJEITADO`),
       detail: motivo,
     });
+  }
+
+  /** Registra a classificação de um download. Nunca lança: falha de log não derruba a varredura. */
+  logTipoItem(detalhes: DetalhesTipoItem) {
+    try {
+      this.emit({
+        level: detalhes.tipoItem === 'indefinido' ? 'warning' : 'info',
+        phase: 'download',
+        editalId: detalhes.editalId,
+        editalTitulo: detalhes.titulo,
+        message: `[TIPO] ${detalhes.tipoItem}`,
+        detalhes,
+      });
+    } catch (erro) {
+      console.warn('[PipelineLogger] Falha ao registrar o tipo do item:', resumoDoErro(erro));
+    }
   }
 
   logErro(editalId: string, message: string) {

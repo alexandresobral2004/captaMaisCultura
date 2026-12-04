@@ -137,9 +137,12 @@ export async function obterUsuarioLogado(request: NextRequest): Promise<UsuarioL
 }
 
 /**
- * Verifica se o usuário é admin. Retorna null se não for.
+ * Verifica se o usuário tem um dos papéis pedidos. 401 sem sessão, 403 com sessão de outro papel.
  */
-export async function verificarAdmin(request: NextRequest): Promise<{ ok: true; usuario: UsuarioLogado } | { ok: false; response: NextResponse }> {
+async function verificarPapeis(
+  request: NextRequest,
+  papeis: UsuarioLogado['role'][],
+): Promise<{ ok: true; usuario: UsuarioLogado } | { ok: false; response: NextResponse }> {
   const usuario = await obterUsuarioLogado(request);
 
   if (!usuario) {
@@ -152,15 +155,29 @@ export async function verificarAdmin(request: NextRequest): Promise<{ ok: true; 
     };
   }
 
-  if (usuario.role !== 'admin') {
+  if (!papeis.includes(usuario.role)) {
     return {
       ok: false,
       response: NextResponse.json(
-        { error: 'Acesso restrito a administradores' },
+        { error: papeis.length === 1 ? 'Acesso restrito a administradores' : 'Acesso restrito a administradores e editores' },
         { status: 403 }
       ),
     };
   }
 
   return { ok: true, usuario };
+}
+
+/**
+ * Verifica se o usuário é admin. Retorna null se não for.
+ */
+export async function verificarAdmin(request: NextRequest): Promise<{ ok: true; usuario: UsuarioLogado } | { ok: false; response: NextResponse }> {
+  return verificarPapeis(request, ['admin']);
+}
+
+/**
+ * Admin ou editor (o leitor só vê). Usado na validação manual de edital.
+ */
+export async function verificarAdminOuEditor(request: NextRequest): Promise<{ ok: true; usuario: UsuarioLogado } | { ok: false; response: NextResponse }> {
+  return verificarPapeis(request, ['admin', 'editor']);
 }

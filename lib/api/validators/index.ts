@@ -43,6 +43,35 @@ export const CreateEditalSchema = z.object({
 // Schema para atualizar edital
 export const UpdateEditalSchema = CreateEditalSchema.partial().omit({ id: true });
 
+// Query da lista de documentos baixados (validação de tipo)
+export const ListItensBaixadosQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  status: z.enum(['pendente', 'valido', 'invalido', 'todos'], { error: 'Status inválido' }).default('pendente'),
+  tipoItem: z
+    .enum(['edital_pdf', 'edital_html', 'chamada_publica', 'chamada_submissao', 'indefinido'], { error: 'Tipo inválido' })
+    .optional(),
+  dominio: z.string().max(253, 'Domínio muito longo').optional(),
+});
+
+// Corpo da validação manual de um documento baixado
+export const ValidacaoItemSchema = z.object({
+  status: z.enum(['valido', 'invalido'], { error: 'Status deve ser valido ou invalido' }),
+  motivo: z.string().trim().max(500, 'Motivo muito longo').optional(),
+});
+
+// Corpo da validação manual de edital (admin ou editor). Motivo só faz sentido no Inválido.
+export const ValidacaoEditalSchema = z.object({
+  status: z.enum(['valido', 'invalido'], { error: 'Status deve ser valido ou invalido' }),
+  motivo: z.string().trim().max(500, 'Motivo muito longo').optional(),
+});
+
+// Id do edital na URL (texto, não numérico)
+export const IdEditalSchema = z.string().trim().min(1, 'Identificador inválido').max(200, 'Identificador inválido');
+
+// Id na URL (vem como texto)
+export const IdItemBaixadoSchema = z.coerce.number({ error: 'Identificador inválido' }).int('Identificador inválido').positive('Identificador inválido');
+
 // Schema para query de listagem
 export const ListEditaisQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

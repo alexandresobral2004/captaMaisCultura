@@ -5,6 +5,7 @@ import { db } from '../database/db';
 import { eq, or, gte, and, isNull } from 'drizzle-orm';
 import { editais as editaisTable } from '../database/schema';
 import { classificarAbrangencia } from '../triagem/regiao';
+import { linkBloqueado } from '../scraper/links-bloqueados';
 
 // ============================================================
 // INICIALIZAÇÃO DO DAEMON (DESABILITADA v3.0)
@@ -111,6 +112,9 @@ export interface Edital {
   statusRevisao?: 'pendente' | 'aprovado' | 'rejeitado';
   ultimaAnalise?: Date;
   validadoManualmente?: boolean;
+  /** Validação manual (admin/editor). NULL = não avaliado. Distinta da Revisão Humana da análise de IA. */
+  validacaoEdital?: 'valido' | 'invalido' | null;
+  validacaoEditalMotivo?: string | null;
   aprovedoPor?: string;
   dataAprovacao?: Date;
   errosValidacao?: Array<{
@@ -239,6 +243,8 @@ function dbToEdital(row: any, analise?: any): Edital {
     tentativasAnalise: row.tentativasAnalise ?? row.tentativas_analise ?? undefined,
     statusRevisao: row.statusRevisao ?? row.status_revisao ?? undefined,
     validadoManualmente: Boolean(row.validadoManualmente ?? row.validado_manualmente) || undefined,
+    validacaoEdital: row.validacaoEdital ?? row.validacao_edital ?? null,
+    validacaoEditalMotivo: row.validacaoEditalMotivo ?? row.validacao_edital_motivo ?? null,
     dataAprovacao: (row.dataAprovacao ?? row.data_aprovacao) ? new Date(row.dataAprovacao ?? row.data_aprovacao) : undefined,
     tipoEdital: row.tipoEdital ?? row.tipo_edital ?? undefined,
     scoreValidacaoKeywords: row.scoreValidacaoKeywords ?? row.score_validacao_keywords ?? undefined,
@@ -509,6 +515,10 @@ export async function isEditalExcluido(id: string, link?: string): Promise<boole
     if (link) {
       const existentePorLink = await repo.findByLink(link);
       if (existentePorLink && existentePorLink.deletedAt !== null && existentePorLink.bloqueado) {
+        return true;
+      }
+      // Link marcado como Inválido: chave exata, nunca do domínio.
+      if (await linkBloqueado(link)) {
         return true;
       }
     }

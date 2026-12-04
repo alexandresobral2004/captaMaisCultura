@@ -53,3 +53,21 @@ describe('filtrarEOrdenarEditais', () => {
     expect(r.map(e => e.id)).toEqual(['s']);
   });
 });
+
+describe('filtrarEOrdenarEditais: validação de edital', () => {
+  const comValidacao = [
+    ed({ id: 'v1', titulo: 'Válido', validacaoEdital: 'valido' }),
+    ed({ id: 'n1', titulo: 'Não avaliado', validacaoEdital: null }),
+    ed({ id: 'i1', titulo: 'Inválido', validacaoEdital: 'invalido' }),
+  ];
+
+  it('inválido sai da lista padrão; válido e não avaliado continuam', () => {
+    const r = filtrarEOrdenarEditais(comValidacao, FILTROS_INICIAIS);
+    expect(r.map(e => e.id).sort()).toEqual(['n1', 'v1']);
+  });
+
+  it('com "Mostrar inválidos", a lista traz só os inválidos', () => {
+    const r = filtrarEOrdenarEditais(comValidacao, { ...FILTROS_INICIAIS, mostrarInvalidos: true });
+    expect(r.map(e => e.id)).toEqual(['i1']);
+  });
+});
