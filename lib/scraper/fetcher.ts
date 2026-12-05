@@ -26,18 +26,86 @@ function extrairData(texto: string): Date | null {
 // O robots.txt de muitos portais pede de 10 a 30s de Crawl-Delay.
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function buscarEditaisPortais(): Promise<Edital[]> {
+/**
+ * Avisos da coleta por portal, para quem acompanha a busca (a busca manual grava isso na tela).
+ * Os métodos podem ser assíncronos: o observador pode lançar erro para interromper a coleta
+ * (é assim que o pedido de parada chega aqui, antes de cada portal).
+ */
+export interface ObservadorPortais {
+  aoDefinirPortais?(nomes: string[]): void | Promise<void>;
+  aoIniciarPortal?(nome: string): void | Promise<void>;
+  aoConcluirPortal?(nome: string, dados: { encontrados: number; segundos: number; idsEditais: string[] }): void | Promise<void>;
+  aoFalharPortal?(nome: string, erro: string, segundos: number): void | Promise<void>;
+}
+
+/** Um portal a consultar. Os 6 coletores próprios têm `proprio` (banner, numeração e tag dos logs). */
+interface AlvoPortal {
+  nome: string;
+  nomeResumo: string;
+  coletar: () => Promise<Edital[]>;
+  proprio?: { tag: string; cabecalho: string; consulta: string };
+}
+
+function mensagemDeErro(erro: unknown): string {
+  return erro instanceof Error ? erro.message : String(erro);
+}
+
+function imprimirCabecalhoPortal(linha: string) {
+  console.log('\n╔═══════════════════════════════════════════════════════════════════╗');
+  console.log(linha);
+  console.log('╚═══════════════════════════════════════════════════════════════════╝\n');
+}
+
+/** Coletores próprios, na ordem de consulta. */
+function alvosProprios(): AlvoPortal[] {
+  return [
+    {
+      nome: 'Prosas', nomeResumo: 'Prosas', coletar: () => buscarEditaisProsas(),
+      proprio: { tag: 'PROSAS', cabecalho: '║    🚀 INICIANDO BUSCA NO PORTAL PROSAS (prosas.com.br) 🚀       ║', consulta: '  📥 [1/6] Consultando Portal Prosas...' },
+    },
+    {
+      nome: 'Capta', nomeResumo: 'Capta', coletar: () => buscarEditaisCapta(),
+      proprio: { tag: 'CAPTA', cabecalho: '║    🚀 INICIANDO BUSCA NO PORTAL CAPTA (capta.org.br) 🚀       ║', consulta: '  📥 [2/6] Consultando Portal Capta...' },
+    },
+    {
+      nome: 'FINEP', nomeResumo: 'FINEP', coletar: () => buscarEditaisFinep(),
+      proprio: { tag: 'FINEP', cabecalho: '║    🚀 INICIANDO BUSCA NO PORTAL FINEP 🚀                          ║', consulta: '  📥 [3/6] Consultando Portal FINEP...' },
+    },
+    {
+      nome: 'CNPq', nomeResumo: 'CNPq', coletar: () => buscarEditaisCNPq(),
+      proprio: { tag: 'CNPQ', cabecalho: '║    🚀 INICIANDO BUSCA NO PORTAL CNPQ 🚀                           ║', consulta: '  📥 [4/6] Consultando Portal CNPq...' },
+    },
+    {
+      nome: 'CAPES', nomeResumo: 'CAPES', coletar: () => buscarEditaisCapes(),
+      proprio: { tag: 'CAPES', cabecalho: '║    🚀 INICIANDO BUSCA NO PORTAL CAPES 🚀                          ║', consulta: '  📥 [5/6] Consultando Portal CAPES...' },
+    },
+    {
+      nome: 'Min. Ciência', nomeResumo: 'Min. Ciência', coletar: () => buscarEditaisMinisterioCiencia(),
+      proprio: { tag: 'MIN. CIÊNCIA', cabecalho: '║    🚀 INICIANDO BUSCA NO MINISTÉRIO DA CIÊNCIA 🚀                 ║', consulta: '  📥 [6/6] Consultando Portal Ministério da Ciência...' },
+    },
+  ];
+}
+
+/** Portais html ativos sem coletor próprio. Falha ao ler a lista não derruba a coleta dos outros. */
+async function portaisGenericosAtivos(): Promise<PortalConfig[]> {
+  try {
+    return (await getPortaisAtivos()).filter((p) => p.tipo === 'html' && !PORTAIS_COM_COLETOR_PROPRIO.includes(p.id));
+  } catch (err) {
+    console.warn(`  ⚠️ Falha ao consultar portais genéricos: ${mensagemDeErro(err)}`);
+    return [];
+  }
+}
+
+export async function buscarEditaisPortais(observador?: ObservadorPortais): Promise<Edital[]> {
   // Filtros são editados por outras réplicas: recarrega do banco antes de filtrar
   await sincronizarFiltros().catch((e) => console.warn('[Fetcher] Falha ao sincronizar filtros:', e));
 
   const novosEditais: Edital[] = [];
-  const agora = new Date();
   const tempoInicio = Date.now();
 
   // Interface para rastrear dados dos portais
   interface StatusPortal {
     nome: string;
-    numero: number;
     sucesso: boolean;
     editaisRetornados: number;
     tempo: number;
@@ -46,278 +114,60 @@ export async function buscarEditaisPortais(): Promise<Edital[]> {
 
   const statusPortais: StatusPortal[] = [];
 
-  // 1. Prosas (sessão autenticada)
-  console.log('\n╔═══════════════════════════════════════════════════════════════════╗');
-  console.log('║    🚀 INICIANDO BUSCA NO PORTAL PROSAS (prosas.com.br) 🚀       ║');
-  console.log('╚═══════════════════════════════════════════════════════════════════╝\n');
+  // Lista completa antes da primeira consulta: a tela mostra "portal N de T" desde o início
+  const genericos = await portaisGenericosAtivos();
+  const alvos: AlvoPortal[] = [
+    ...alvosProprios(),
+    ...genericos.map((portal): AlvoPortal => ({
+      nome: portal.nome,
+      nomeResumo: portal.nome.substring(0, 14),
+      coletar: () => buscarEditaisPortalGenerico(portal),
+    })),
+  ];
+  await observador?.aoDefinirPortais?.(alvos.map((alvo) => alvo.nome));
 
-  let tempoProsa = Date.now();
-  try {
-    console.log('  📥 [1/6] Consultando Portal Prosas...');
-    const editaisProsas = await buscarEditaisProsas();
-    const tempoProasDecorrido = ((Date.now() - tempoProsa) / 1000).toFixed(2);
-    
-    for (const ed of editaisProsas) {
-      const salvo = await saveEdital(ed);
-      if (salvo.deletedAt) {
-        console.log(`  ⏭️ [PROSAS] Edital ${ed.id} já está excluído no banco de dados. Ignorando no download.`);
-        continue;
-      }
-      novosEditais.push(salvo);
-    }
-    
-    statusPortais.push({
-      nome: 'Prosas',
-      numero: 1,
-      sucesso: true,
-      editaisRetornados: editaisProsas.length,
-      tempo: parseFloat(tempoProasDecorrido)
-    });
-    
-    console.log(`      ✅ SUCESSO | ${editaisProsas.length} editais retornados | ${tempoProasDecorrido}s\n`);
-  } catch (err: any) {
-    const tempoProasDecorrido = ((Date.now() - tempoProsa) / 1000).toFixed(2);
-    statusPortais.push({
-      nome: 'Prosas',
-      numero: 1,
-      sucesso: false,
-      editaisRetornados: 0,
-      tempo: parseFloat(tempoProasDecorrido),
-      erro: err.message
-    });
-    console.warn(`      ❌ ERRO | ${err.message} | ${tempoProasDecorrido}s\n`);
-  }
+  for (const alvo of alvos) {
+    // Fora do try: se o observador lançar (pedido de parada), a coleta para aqui
+    await observador?.aoIniciarPortal?.(alvo.nome);
 
-  // 2. Capta (capta.org.br)
-  console.log('\n╔═══════════════════════════════════════════════════════════════════╗');
-  console.log('║    🚀 INICIANDO BUSCA NO PORTAL CAPTA (capta.org.br) 🚀       ║');
-  console.log('╚═══════════════════════════════════════════════════════════════════╝\n');
-
-  let tempoCapta = Date.now();
-  try {
-    console.log('  📥 [2/6] Consultando Portal Capta...');
-    const editaisCapta = await buscarEditaisCapta();
-    const tempoCaptaDecorrido = ((Date.now() - tempoCapta) / 1000).toFixed(2);
-
-    for (const ed of editaisCapta) {
-      const salvo = await saveEdital(ed);
-      if (salvo.deletedAt) {
-        console.log(`  ⏭️ [CAPTA] Edital ${ed.id} já está excluído no banco de dados. Ignorando no download.`);
-        continue;
-      }
-      novosEditais.push(salvo);
+    if (alvo.proprio) {
+      imprimirCabecalhoPortal(alvo.proprio.cabecalho);
+      console.log(alvo.proprio.consulta);
+    } else {
+      console.log(`  📥 Consultando ${alvo.nome} (coletor genérico)...`);
     }
 
-    statusPortais.push({
-      nome: 'Capta',
-      numero: 2,
-      sucesso: true,
-      editaisRetornados: editaisCapta.length,
-      tempo: parseFloat(tempoCaptaDecorrido)
-    });
-
-    console.log(`      ✅ SUCESSO | ${editaisCapta.length} editais retornados | ${tempoCaptaDecorrido}s\n`);
-  } catch (err: any) {
-    const tempoCaptaDecorrido = ((Date.now() - tempoCapta) / 1000).toFixed(2);
-    statusPortais.push({
-      nome: 'Capta',
-      numero: 2,
-      sucesso: false,
-      editaisRetornados: 0,
-      tempo: parseFloat(tempoCaptaDecorrido),
-      erro: err.message
-    });
-    console.warn(`      ❌ ERRO | ${err.message} | ${tempoCaptaDecorrido}s\n`);
-  }
-
-  // 3. FINEP
-  console.log('\n╔═══════════════════════════════════════════════════════════════════╗');
-  console.log('║    🚀 INICIANDO BUSCA NO PORTAL FINEP 🚀                          ║');
-  console.log('╚═══════════════════════════════════════════════════════════════════╝\n');
-
-  let tempoFinep = Date.now();
-  try {
-    console.log('  📥 [3/6] Consultando Portal FINEP...');
-    const editaisFinep = await buscarEditaisFinep();
-    const tempoFinepDecorrido = ((Date.now() - tempoFinep) / 1000).toFixed(2);
-
-    for (const ed of editaisFinep) {
-      const salvo = await saveEdital(ed);
-      if (salvo.deletedAt) {
-        console.log(`  ⏭️ [FINEP] Edital ${ed.id} já está excluído no banco de dados. Ignorando no download.`);
-        continue;
-      }
-      novosEditais.push(salvo);
-    }
-
-    statusPortais.push({
-      nome: 'FINEP',
-      numero: 3,
-      sucesso: true,
-      editaisRetornados: editaisFinep.length,
-      tempo: parseFloat(tempoFinepDecorrido)
-    });
-
-    console.log(`      ✅ SUCESSO | ${editaisFinep.length} editais retornados | ${tempoFinepDecorrido}s\n`);
-  } catch (err: any) {
-    const tempoFinepDecorrido = ((Date.now() - tempoFinep) / 1000).toFixed(2);
-    statusPortais.push({
-      nome: 'FINEP',
-      numero: 3,
-      sucesso: false,
-      editaisRetornados: 0,
-      tempo: parseFloat(tempoFinepDecorrido),
-      erro: err.message
-    });
-    console.warn(`      ❌ ERRO | ${err.message} | ${tempoFinepDecorrido}s\n`);
-  }
-
-  // 4. CNPq
-  console.log('\n╔═══════════════════════════════════════════════════════════════════╗');
-  console.log('║    🚀 INICIANDO BUSCA NO PORTAL CNPQ 🚀                           ║');
-  console.log('╚═══════════════════════════════════════════════════════════════════╝\n');
-
-  let tempoCNPq = Date.now();
-  try {
-    console.log('  📥 [4/6] Consultando Portal CNPq...');
-    const editaisCNPq = await buscarEditaisCNPq();
-    const tempoCNPqDecorrido = ((Date.now() - tempoCNPq) / 1000).toFixed(2);
-
-    for (const ed of editaisCNPq) {
-      const salvo = await saveEdital(ed);
-      if (salvo.deletedAt) {
-        console.log(`  ⏭️ [CNPQ] Edital ${ed.id} já está excluído no banco de dados. Ignorando no download.`);
-        continue;
-      }
-      novosEditais.push(salvo);
-    }
-
-    statusPortais.push({
-      nome: 'CNPq',
-      numero: 4,
-      sucesso: true,
-      editaisRetornados: editaisCNPq.length,
-      tempo: parseFloat(tempoCNPqDecorrido)
-    });
-
-    console.log(`      ✅ SUCESSO | ${editaisCNPq.length} editais retornados | ${tempoCNPqDecorrido}s\n`);
-  } catch (err: any) {
-    const tempoCNPqDecorrido = ((Date.now() - tempoCNPq) / 1000).toFixed(2);
-    statusPortais.push({
-      nome: 'CNPq',
-      numero: 4,
-      sucesso: false,
-      editaisRetornados: 0,
-      tempo: parseFloat(tempoCNPqDecorrido),
-      erro: err.message
-    });
-    console.warn(`      ❌ ERRO | ${err.message} | ${tempoCNPqDecorrido}s\n`);
-  }
-
-  // 5. CAPES
-  console.log('\n╔═══════════════════════════════════════════════════════════════════╗');
-  console.log('║    🚀 INICIANDO BUSCA NO PORTAL CAPES 🚀                          ║');
-  console.log('╚═══════════════════════════════════════════════════════════════════╝\n');
-
-  let tempoCapes = Date.now();
-  try {
-    console.log('  📥 [5/6] Consultando Portal CAPES...');
-    const editaisCapes = await buscarEditaisCapes();
-    const tempoCapesDecorrido = ((Date.now() - tempoCapes) / 1000).toFixed(2);
-
-    for (const ed of editaisCapes) {
-      const salvo = await saveEdital(ed);
-      if (salvo.deletedAt) {
-        console.log(`  ⏭️ [CAPES] Edital ${ed.id} já está excluído no banco de dados. Ignorando no download.`);
-        continue;
-      }
-      novosEditais.push(salvo);
-    }
-
-    statusPortais.push({
-      nome: 'CAPES',
-      numero: 5,
-      sucesso: true,
-      editaisRetornados: editaisCapes.length,
-      tempo: parseFloat(tempoCapesDecorrido)
-    });
-
-    console.log(`      ✅ SUCESSO | ${editaisCapes.length} editais retornados | ${tempoCapesDecorrido}s\n`);
-  } catch (err: any) {
-    const tempoCapesDecorrido = ((Date.now() - tempoCapes) / 1000).toFixed(2);
-    statusPortais.push({
-      nome: 'CAPES',
-      numero: 5,
-      sucesso: false,
-      editaisRetornados: 0,
-      tempo: parseFloat(tempoCapesDecorrido),
-      erro: err.message
-    });
-    console.warn(`      ❌ ERRO | ${err.message} | ${tempoCapesDecorrido}s\n`);
-  }
-
-  // 6. Ministério da Ciência (MCTI)
-  console.log('\n╔═══════════════════════════════════════════════════════════════════╗');
-  console.log('║    🚀 INICIANDO BUSCA NO MINISTÉRIO DA CIÊNCIA 🚀                 ║');
-  console.log('╚═══════════════════════════════════════════════════════════════════╝\n');
-
-  let tempoMcti = Date.now();
-  try {
-    console.log('  📥 [6/6] Consultando Portal Ministério da Ciência...');
-    const editaisMcti = await buscarEditaisMinisterioCiencia();
-    const tempoMctiDecorrido = ((Date.now() - tempoMcti) / 1000).toFixed(2);
-
-    for (const ed of editaisMcti) {
-      const salvo = await saveEdital(ed);
-      if (salvo.deletedAt) {
-        console.log(`  ⏭️ [MIN. CIÊNCIA] Edital ${ed.id} já está excluído no banco de dados. Ignorando no download.`);
-        continue;
-      }
-      novosEditais.push(salvo);
-    }
-
-    statusPortais.push({
-      nome: 'Min. Ciência',
-      numero: 6,
-      sucesso: true,
-      editaisRetornados: editaisMcti.length,
-      tempo: parseFloat(tempoMctiDecorrido)
-    });
-
-    console.log(`      ✅ SUCESSO | ${editaisMcti.length} editais retornados | ${tempoMctiDecorrido}s\n`);
-  } catch (err: any) {
-    const tempoMctiDecorrido = ((Date.now() - tempoMcti) / 1000).toFixed(2);
-    statusPortais.push({
-      nome: 'Min. Ciência',
-      numero: 6,
-      sucesso: false,
-      editaisRetornados: 0,
-      tempo: parseFloat(tempoMctiDecorrido),
-      erro: err.message
-    });
-    console.warn(`      ❌ ERRO | ${err.message} | ${tempoMctiDecorrido}s\n`);
-  }
-
-  // 7. Portais sem coletor próprio (cadastrados em "Onde buscar"), via coletor genérico
-  try {
-    const genericos = (await getPortaisAtivos()).filter(p => p.tipo === 'html' && !PORTAIS_COM_COLETOR_PROPRIO.includes(p.id));
-    for (const portal of genericos) {
-      const inicio = Date.now();
-      console.log(`  📥 Consultando ${portal.nome} (coletor genérico)...`);
-      try {
-        const encontrados = await buscarEditaisPortalGenerico(portal);
-        for (const ed of encontrados) {
-          const salvo = await saveEdital(ed);
-          if (!salvo.deletedAt) novosEditais.push(salvo);
+    const inicio = Date.now();
+    let concluido: { encontrados: number; segundos: number; idsEditais: string[] } | null = null;
+    let falha: { erro: string; segundos: number } | null = null;
+    try {
+      const editais = await alvo.coletar();
+      const idsEditais: string[] = [];
+      for (const ed of editais) {
+        const salvo = await saveEdital(ed);
+        if (salvo.deletedAt) {
+          if (alvo.proprio) console.log(`  ⏭️ [${alvo.proprio.tag}] Edital ${ed.id} já está excluído no banco de dados. Ignorando no download.`);
+          continue;
         }
-        statusPortais.push({ nome: portal.nome.substring(0, 14), numero: statusPortais.length + 1, sucesso: true, editaisRetornados: encontrados.length, tempo: (Date.now() - inicio) / 1000 });
-      } catch (err: any) {
-        statusPortais.push({ nome: portal.nome.substring(0, 14), numero: statusPortais.length + 1, sucesso: false, editaisRetornados: 0, tempo: (Date.now() - inicio) / 1000, erro: err.message });
+        novosEditais.push(salvo);
+        idsEditais.push(salvo.id);
       }
-      await sleep(1000);
+      const segundos = (Date.now() - inicio) / 1000;
+      statusPortais.push({ nome: alvo.nomeResumo, sucesso: true, editaisRetornados: editais.length, tempo: segundos });
+      if (alvo.proprio) console.log(`      ✅ SUCESSO | ${editais.length} editais retornados | ${segundos.toFixed(2)}s\n`);
+      concluido = { encontrados: editais.length, segundos, idsEditais };
+    } catch (err) {
+      const erro = mensagemDeErro(err);
+      const segundos = (Date.now() - inicio) / 1000;
+      statusPortais.push({ nome: alvo.nomeResumo, sucesso: false, editaisRetornados: 0, tempo: segundos, erro });
+      if (alvo.proprio) console.warn(`      ❌ ERRO | ${erro} | ${segundos.toFixed(2)}s\n`);
+      falha = { erro, segundos };
     }
-  } catch (err: any) {
-    console.warn(`  ⚠️ Falha ao consultar portais genéricos: ${err.message}`);
+
+    if (concluido) await observador?.aoConcluirPortal?.(alvo.nome, concluido);
+    if (falha) await observador?.aoFalharPortal?.(alvo.nome, falha.erro, falha.segundos);
+    // Pausa entre os portais genéricos (robots.txt): os coletores próprios não precisam
+    if (!alvo.proprio) await sleep(1000);
   }
 
   // ✨ RESUMO FINAL

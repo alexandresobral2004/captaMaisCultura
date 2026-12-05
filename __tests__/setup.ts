@@ -1,5 +1,7 @@
 import { vi, beforeEach, beforeAll, afterAll } from 'vitest';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core';
+import type { SQL } from 'drizzle-orm';
 import Database from 'better-sqlite3';
 import os from 'os';
 import path from 'path';
@@ -19,7 +21,15 @@ if (!IS_POSTGRES && !process.env.DATABASE_PATH) {
 function createTestDbSQLite() {
   const sqlite = new Database(':memory:');
   sqlite.pragma('foreign_keys = ON');
-  const testDb = drizzle(sqlite as any, { schema: schema as any });
+  // Mesmo contrato de lib/database/db.ts (execute e transaction assíncrona), para o código de busca rodar igual nos testes
+  const testDb = Object.assign(drizzle(sqlite as any, { schema: schema as any }), {
+    execute: async (query: SQL) => {
+      const { sql: texto, params } = new SQLiteSyncDialect().sqlToQuery(query);
+      const stmt = sqlite.prepare(texto);
+      return stmt.reader ? stmt.all(...params) : stmt.run(...params);
+    },
+    transaction: async <T>(fn: (tx: any) => Promise<T>) => fn(testDb),
+  });
   criarTabelas(sqlite);
   migrarSchema(sqlite);
   return { db: testDb as any, rawDb: sqlite };

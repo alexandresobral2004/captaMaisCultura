@@ -5,7 +5,12 @@ import { Edital, isEditalExcluido } from '../db/editais-store';
 import { triarEditalDoPortal, camposTriagemParaEdital } from '../triagem/scraper';
 import { pipelineLogger } from './pipeline-logger';
 import { getPortal, atualizarUltimoScan } from './config';
-import { linkEhPaginaDeNoticia } from './filtro-link-edital';
+import {
+  linkEhPaginaDeNoticia,
+  linkEhPaginaNaoEdital,
+  linkEhListagemDeChamadas,
+  linkEhChamadaDaListagem,
+} from './filtro-link-edital';
 
 const DEFAULT_URLS = {
   finep: [
@@ -180,6 +185,32 @@ export async function buscarEditaisFinep(): Promise<Edital[]> {
 }
 
 /**
+ * Abre uma página de listagem do CNPq (ex.: "Chamadas em Análise") e devolve as chamadas que ela contém.
+ * Links com texto de chamada viram candidatos; falha de rede devolve lista vazia.
+ */
+async function chamadasDaListagemCNPq(urlListagem: string): Promise<{ titulo: string; link: string }[]> {
+  try {
+    const resposta = await axios.get(urlListagem, { timeout: 10000, headers: { 'Accept-Language': 'pt-BR,pt;q=0.9' } });
+    const $ = cheerio.load(resposta.data);
+    const vistos = new Set<string>();
+    const achados: { titulo: string; link: string }[] = [];
+    $('a[href]').each((_, a) => {
+      const texto = $(a).text().replace(/\s+/g, ' ').trim();
+      const href = $(a).attr('href') || '';
+      if (texto.length < 10 || !href) return;
+      const absoluto = new URL(href, urlListagem).toString();
+      if (!linkEhChamadaDaListagem(absoluto, texto) || vistos.has(absoluto)) return;
+      vistos.add(absoluto);
+      achados.push({ titulo: texto, link: absoluto });
+    });
+    return achados;
+  } catch (err) {
+    console.warn(`   ⚠️ [CNPq] Não consegui abrir a listagem ${urlListagem}: ${(err as Error).message}`);
+    return [];
+  }
+}
+
+/**
  * CNPq - Conselho Nacional de Desenvolvimento Científico e Tecnológico
  * URLs: lidas da configuração do banco (fallback para hardcoded)
  */
@@ -235,19 +266,31 @@ export async function buscarEditaisCNPq(): Promise<Edital[]> {
     const elementos = $('a[href*="/pt-br/"], h2, h3, .chamada, [data-edital]').get();
     let rejeitados = 0;
 
-    // Processar elementos sequencialmente (não paralelo)
+    // Páginas de listagem (ex.: "Chamadas em Análise") são abertas e substituídas pelas chamadas que contêm
+    const candidatos: { titulo: string; link?: string }[] = [];
     for (const elem of elementos) {
       const titulo = $(elem).text().trim();
       const link = $(elem).attr('href');
 
-      if (!titulo || titulo.length < 10) {
+      if (!titulo || titulo.length < 10) continue;
+      if (link && linkEhPaginaDeNoticia(link)) continue;
+      if (link && linkEhPaginaNaoEdital(link, titulo)) {
+        console.log(`   ⏭️ [CNPq] Página institucional/anexo ignorada: ${titulo.substring(0, 60)}`);
         continue;
       }
+      if (link && linkEhListagemDeChamadas(link)) {
+        const dentro = await chamadasDaListagemCNPq(link);
+        console.log(`   📂 [CNPq] Listagem "${titulo.substring(0, 40)}": ${dentro.length} chamada(s) encontrada(s)`);
+        candidatos.push(...dentro);
+        continue;
+      }
+      candidatos.push({ titulo, link });
+    }
 
-      if (link && linkEhPaginaDeNoticia(link)) continue;
-
+    // Processar elementos sequencialmente (não paralelo)
+    for (const { titulo, link } of candidatos) {
       const idEdital = `cnpq-${Buffer.from(titulo).toString('base64').substring(0, 10)}`;
-      const urlCompleta = link && !link.startsWith('http') 
+      const urlCompleta = link && !link.startsWith('http')
         ? `https://www.gov.br${link}`
         : (link || 'https://www.gov.br/cnpq/pt-br/financiamento/chamadas-abertas');
 

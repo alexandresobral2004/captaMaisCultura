@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { PortalConfig } from '../lib/scraper/config';
+import type { Edital } from '../lib/db/editais-store';
 
 const portalHtml: PortalConfig = {
   id: 'portal-exemplo',
@@ -71,5 +72,75 @@ describe('busca de portais inclui os portais html cadastrados no banco', () => {
     await buscarEditaisPortais();
 
     expect(buscarEditaisPortalGenerico).not.toHaveBeenCalled();
+  }, 15000);
+});
+
+describe('observador por portal na coleta', () => {
+  const editalDe = (id: string) => ({ id, titulo: id, link: `https://x/${id}` }) as unknown as Edital;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const gravarEventos = () => {
+    const eventos: string[] = [];
+    const observador = {
+      aoDefinirPortais: (nomes: string[]) => { eventos.push(`definir:${nomes.join('|')}`); },
+      aoIniciarPortal: (nome: string) => { eventos.push(`iniciar:${nome}`); },
+      aoConcluirPortal: (nome: string) => { eventos.push(`concluir:${nome}`); },
+      aoFalharPortal: (nome: string, erro: string) => { eventos.push(`falhar:${nome}:${erro}`); },
+    };
+    return { eventos, observador };
+  };
+
+  it('informa a lista completa de portais antes da primeira consulta e avisa cada início e fim', async () => {
+    const { buscarEditaisPortais } = await import('../lib/scraper/fetcher');
+    const { eventos, observador } = gravarEventos();
+
+    await buscarEditaisPortais(observador);
+
+    expect(eventos[0]).toBe('definir:Prosas|Capta|FINEP|CNPq|CAPES|Min. Ciência|Portal Exemplo');
+    expect(eventos.slice(1, 3)).toEqual(['iniciar:Prosas', 'concluir:Prosas']);
+    expect(eventos.at(-1)).toBe('concluir:Portal Exemplo');
+  }, 15000);
+
+  it('um portal que falha vira falhou com a mensagem, e os seguintes continuam', async () => {
+    const { buscarEditaisPortais } = await import('../lib/scraper/fetcher');
+    const finep = await import('../lib/scraper/portais-finep-cnpq-capes');
+    vi.mocked(finep.buscarEditaisFinep).mockRejectedValueOnce(new Error('fora do ar'));
+    const { eventos, observador } = gravarEventos();
+
+    await buscarEditaisPortais(observador);
+
+    expect(eventos).toContain('falhar:FINEP:fora do ar');
+    expect(eventos).toContain('iniciar:CNPq');
+    expect(eventos).toContain('concluir:CNPq');
+  }, 15000);
+
+  it('sem observador, devolve os editais na ordem de consulta (próprios antes dos genéricos)', async () => {
+    const { buscarEditaisPortais } = await import('../lib/scraper/fetcher');
+    const prosas = await import('../lib/scraper/prosas-scraper');
+    const finep = await import('../lib/scraper/portais-finep-cnpq-capes');
+    const generico = await import('../lib/scraper/portal-generico');
+    vi.mocked(prosas.buscarEditaisProsas).mockResolvedValueOnce([editalDe('P1')]);
+    vi.mocked(finep.buscarEditaisFinep).mockResolvedValueOnce([editalDe('F1')]);
+    vi.mocked(generico.buscarEditaisPortalGenerico).mockResolvedValueOnce([editalDe('G1')]);
+
+    const editais = await buscarEditaisPortais();
+
+    expect(editais.map((e) => e.id)).toEqual(['P1', 'F1', 'G1']);
+  }, 15000);
+
+  it('se o observador lançar ao iniciar um portal (cancelamento), a coleta para e o erro sai', async () => {
+    const { buscarEditaisPortais } = await import('../lib/scraper/fetcher');
+    const finep = await import('../lib/scraper/portais-finep-cnpq-capes');
+    const observador = {
+      aoIniciarPortal: (nome: string) => {
+        if (nome === 'CNPq') throw new Error('cancelada pelo usuário');
+      },
+    };
+
+    await expect(buscarEditaisPortais(observador)).rejects.toThrow('cancelada pelo usuário');
+    expect(finep.buscarEditaisCapes).not.toHaveBeenCalled();
   }, 15000);
 });

@@ -11,6 +11,7 @@ import { logger, LogCenarioFalha, LogAcao } from '../logger';
 import { linkBloqueado } from './links-bloqueados';
 import { registrarDecisao } from './funil';
 import type { PadraoAtivo } from './padroes/casar';
+import { textoTemVocabularioDeEdital } from './filtro-link-edital';
 const pdfParse = require('pdf-parse');
 
 // Pasta de trabalho temporária. A cópia definitiva do PDF vai para o armazenamento (preparar-edital.ts).
@@ -481,7 +482,8 @@ export async function baixarELerPDFEdital(
              console.log(`   🔄 Fallback: Extraindo texto do HTML da página...`);
              const textoWeb = await extrairTextoHtml(linkLimpo);
 
-             if (textoWeb && textoWeb.length > 200) {
+             // Fallback HTML só vale com vocabulário de edital ou chamada (evita menus e páginas institucionais)
+            if (textoWeb && textoWeb.length > 200 && textoTemVocabularioDeEdital(textoWeb)) {
                console.log(`   ✅ Texto extraído do HTML: ${textoWeb.length} caracteres`);
                
                return {

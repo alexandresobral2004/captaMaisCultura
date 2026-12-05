@@ -7,10 +7,12 @@ describe('exclusão de editais em lote', () => {
   let EditalService: typeof import('../../lib/database/services/edital.service').EditalService;
   let EditalRepository: typeof import('../../lib/database/repositories/edital.repository').EditalRepository;
   let store: typeof import('../../lib/db/editais-store');
+  let rawDb: any;
 
   beforeEach(async () => {
     resetCounter();
     const mock = setupTestDbMock();
+    rawDb = mock.rawDb;
     clearAllTables(mock.rawDb);
     vi.resetModules();
     EditalService = (await import('../../lib/database/services/edital.service')).EditalService;
@@ -81,6 +83,39 @@ describe('exclusão de editais em lote', () => {
     await new EditalService().deletarVarios([a.id]);
 
     expect(await store.isEditalExcluido(a.id)).toBe(false);
+  });
+
+  it('fora do escopo fica bloqueado mesmo com prazo a consulta, para não voltar na próxima varredura', async () => {
+    const repo = new EditalRepository();
+    const a = await repo.create(makeEditalDTO({ link: 'https://x.gov.br/menu-a', dataLimite: 'A consulta', foraDoEscopo: true }));
+    await new EditalService().deletar(a.id);
+
+    expect(await store.isEditalExcluido(a.id)).toBe(true);
+  });
+
+  it('marcado como inválido na validação manual fica bloqueado mesmo com prazo em aberto', async () => {
+    const repo = new EditalRepository();
+    const a = await repo.create(makeEditalDTO({ link: 'https://x.gov.br/invalido-a', dataLimite: '2099-12-31' }));
+    rawDb.prepare("UPDATE editais SET validacao_edital = 'invalido' WHERE id = ?").run(a.id);
+    await new EditalService().deletar(a.id);
+
+    expect(await store.isEditalExcluido(a.id)).toBe(true);
+  });
+
+  it('prazo em aberto e dentro do escopo não fica bloqueado', async () => {
+    const repo = new EditalRepository();
+    const a = await repo.create(makeEditalDTO({ link: 'https://x.gov.br/aberto-a', dataLimite: '2099-12-31', foraDoEscopo: false }));
+    await new EditalService().deletar(a.id);
+
+    expect(await store.isEditalExcluido(a.id)).toBe(false);
+  });
+
+  it('prazo vencido fica bloqueado (regra antiga continua valendo)', async () => {
+    const repo = new EditalRepository();
+    const a = await repo.create(makeEditalDTO({ link: 'https://x.gov.br/vencido-a', dataLimite: '2020-01-31', foraDoEscopo: false }));
+    await new EditalService().deletar(a.id);
+
+    expect(await store.isEditalExcluido(a.id)).toBe(true);
   });
 
   it('prazoVencido: ISO e BR; prazo ausente ou a confirmar não vence', () => {

@@ -4,7 +4,7 @@ import { createHash } from 'crypto';
 import type { Edital } from '../db/editais-store';
 import { classificarTipoItem, type TipoItem } from './tipo-item';
 import { pipelineLogger, type DetalhesTipoItem } from './pipeline-logger';
-import { registrarItemBaixado } from './itens-baixados';
+import { registrarItemBaixado, editalComMesmoArquivo } from './itens-baixados';
 import { calcularPontuacaoEdital } from '../ai/scoring';
 import { analisarBlacklist } from '../filtros-ti';
 import { baixarELerPDFEdital } from './pdf-downloader';
@@ -245,6 +245,29 @@ export async function prepararEdital(edital: Edital): Promise<EditalPreparado> {
     edital.titulo,
     edital.dataLimite
   );
+  // Mesmo arquivo já baixado para outro edital: o portal repete um PDF genérico (anexo, página institucional).
+  // Checado antes de registrar o item, para o duplicado não aparecer na lista de itens baixados.
+  if (resultado.caminhoArquivo && fs.existsSync(resultado.caminhoArquivo)) {
+    const hashArquivo = createHash('sha256').update(fs.readFileSync(resultado.caminhoArquivo)).digest('hex');
+    const outroEdital = await editalComMesmoArquivo(hashArquivo, edital.id);
+    if (outroEdital) {
+      const motivo = `[DUPLICADO] mesmo arquivo já baixado para o edital ${outroEdital}`;
+      registrarDecisao({ editalId: edital.id, titulo: edital.titulo, etapa: 'documento', resultado: 'descartado', motivo });
+      try { fs.unlinkSync(resultado.caminhoArquivo); } catch { /* arquivo temporário */ }
+      return {
+        pdfEncontrado: false,
+        scoreFinal: 0,
+        texto: '',
+        campos: {
+          fonteConteudo: resultado.fonte,
+          statusAnalise: 'descartado',
+          erroAnalise: `Não parece um edital: ${motivo}.`,
+          motivosPontuacao: [motivo],
+        },
+      };
+    }
+  }
+
   // Só registrado nesta rodada: nenhuma decisão usa o tipo ainda
   const tipoItem = await registrarTipoItem(edital, resultado);
 

@@ -143,3 +143,22 @@ export async function registrarItemBaixado(item: DetalhesTipoItem, jobId: string
     console.warn('[ItensBaixados] Falha ao gravar o item:', erro instanceof Error ? erro.name : 'desconhecido');
   }
 }
+
+/**
+ * Edital diferente de `editalId` que já gravou este hash de arquivo. Null se não houver,
+ * se o hash for vazio ou se a consulta falhar (nesse caso não descarta nada).
+ */
+export async function editalComMesmoArquivo(hashSha256: string, editalId: string): Promise<string | null> {
+  if (!hashSha256) return null;
+  try {
+    const linhas = await db
+      .select({ editalId: itensBaixados.editalId })
+      .from(itensBaixados)
+      .where(and(eq(itensBaixados.hashSha256, hashSha256), sql`${itensBaixados.editalId} <> ${editalId}`))
+      .limit(1);
+    return linhas[0]?.editalId ?? null;
+  } catch (erro) {
+    console.warn('[ItensBaixados] Falha ao checar arquivo repetido:', erro instanceof Error ? erro.name : 'desconhecido');
+    return null;
+  }
+}
