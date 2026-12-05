@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { loadWhitelist, loadBlacklist, clearLoadersCache, sincronizarFiltros } from '@/lib/scraper/filtros/loaders';
+import { loadWhitelist, loadBlacklist, loadCultura, clearLoadersCache, sincronizarFiltros } from '@/lib/scraper/filtros/loaders';
 
 export async function GET() {
   try {
@@ -8,6 +8,7 @@ export async function GET() {
     clearLoadersCache();
     const whitelist = loadWhitelist();
     const blacklist = loadBlacklist();
+    const cultura = loadCultura();
 
     const totalWhitelist =
       whitelist.tecnologia.length +
@@ -31,7 +32,7 @@ export async function GET() {
       },
     };
 
-    return NextResponse.json({ whitelist, blacklist, stats });
+    return NextResponse.json({ whitelist, blacklist, cultura, stats });
   } catch (error: any) {
     return NextResponse.json(
       { error: `Falha ao carregar filtros: ${error.message}` },

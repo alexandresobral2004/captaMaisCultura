@@ -18,6 +18,42 @@ describe('tituloInstitucional', () => {
   });
 });
 
+describe('tituloInstitucional: menus reais e notícias', () => {
+  it.each([
+    'Competências', 'Presidência', 'Categorias', 'Participação Social',
+    'link para Copiar para área de transferência', 'Mais notícias', 'Fale Conosco',
+    'Perguntas Frequentes', 'Licitações e Contratos', 'Serviço de Informação ao Cidadão - SIC',
+    'Sanções Administrativas', 'Agenda de Autoridades', 'Cobrança Administrativa', 'Painéis de Dados',
+    'Diretoria Executiva', 'Transparência e Prestação de Contas', 'Regimento Interno', 'Estatuto do CNPq',
+    'Mapa do Site', 'Compartilhe por WhatsApp',
+    'CNPq divulga inscrições elegíveis ao 19º Prêmio Mercosul de Ciência, Tecnologia e Inovação',
+    '32º Prêmio Jovem Cientista: confira as inscrições pré-selecionadas',
+    'Profix-CB: Faperj e Fapes anunciam chamadas de fixação de doutores',
+    'Seleção de bolsistas pré-selecionados 2026',
+  ])('detecta "%s"', t => {
+    expect(tituloInstitucional(t)).toBe(true);
+  });
+
+  it.each([
+    'PIBIC AF JR 2026',
+    'Edital Nº 22-2026 PRPI-REITORIA-IFCE - Seleção de Estudantes Premiados',
+    'Bolsa de pós-doutorado',
+    'Programa institucional de Doutorado sanduíche no exterior 2026',
+    'EDITAL No 1.2026 DG POLO IFCE Estudantes',
+    'Chamada Interna Simplificada para composição do Comitê de Ética em Pesquisa',
+    'Edital 1/2026 - Chamada Pública de Adesão dos Institutos Federais',
+    'FORTALEZA/CE - BOLSA - ARTISTAS EM SITUAÇÃO DE RUA - 2026',
+    'Edital Arte na Bagagem - SIM SP 2026',
+    'Bolsa de produtividade em pesquisa - BPI',
+    'Prêmio Cultura Viva: confira o edital',
+    'Confira a chamada pública de inovação 2026',
+    'Confira as chamadas abertas de 2026',
+    'Confira os editais de inovação',
+  ])('não detecta edital "%s"', t => {
+    expect(tituloInstitucional(t)).toBe(false);
+  });
+});
+
 describe('buscarSinaisDeEdital', () => {
   it('acha vários grupos e devolve trechos', () => {
     const r = buscarSinaisDeEdital(EDITAL);

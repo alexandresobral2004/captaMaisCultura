@@ -71,3 +71,30 @@ describe('filtrarEOrdenarEditais: validação de edital', () => {
     expect(r.map(e => e.id)).toEqual(['i1']);
   });
 });
+
+describe('filtrarEOrdenarEditais: fora do escopo', () => {
+  const comEscopo = [
+    ed({ id: 'n1', titulo: 'Normal' }),
+    ed({ id: 'f1', titulo: 'Fora do escopo', foraDoEscopo: true }),
+    ed({ id: 'i1', titulo: 'Inválido', validacaoEdital: 'invalido' }),
+  ];
+
+  it('fora do escopo some da lista padrão', () => {
+    const r = filtrarEOrdenarEditais(comEscopo, FILTROS_INICIAIS);
+    expect(r.map(e => e.id)).toEqual(['n1']);
+  });
+
+  it('fora do escopo gravado como 1 (banco SQLite) também some e aparece com o toggle', () => {
+    const comNumero = [
+      ed({ id: 'n1', titulo: 'Normal' }),
+      ed({ id: 'f1', titulo: 'Fora (1)', foraDoEscopo: 1 as unknown as boolean }),
+    ];
+    expect(filtrarEOrdenarEditais(comNumero, FILTROS_INICIAIS).map(e => e.id)).toEqual(['n1']);
+    expect(filtrarEOrdenarEditais(comNumero, { ...FILTROS_INICIAIS, mostrarInvalidos: true }).map(e => e.id)).toEqual(['f1']);
+  });
+
+  it('com "Mostrar inválidos", a lista traz inválidos e fora do escopo, sem os normais', () => {
+    const r = filtrarEOrdenarEditais(comEscopo, { ...FILTROS_INICIAIS, mostrarInvalidos: true });
+    expect(r.map(e => e.id).sort()).toEqual(['f1', 'i1']);
+  });
+});

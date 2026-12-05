@@ -1,23 +1,8 @@
-import fs from 'fs';
-import path from 'path';
 import { contemTermo } from '../scraper/filtros/termos';
+import { loadCultura, clearCulturaCache } from '../scraper/filtros/loaders';
 
-interface ListasCultura {
-  termos: string[];
-  excluir: string[];
-}
-
-let cache: ListasCultura | null = null;
-
-function carregar(): ListasCultura {
-  if (cache) return cache;
-  const arquivo = path.join(process.cwd(), 'data', 'filtros', 'cultura.json');
-  const bruto = JSON.parse(fs.readFileSync(arquivo, 'utf-8'));
-  cache = {
-    termos: Array.isArray(bruto.termos) ? bruto.termos : [],
-    excluir: Array.isArray(bruto.excluir) ? bruto.excluir : [],
-  };
-  return cache;
+function carregar() {
+  return loadCultura();
 }
 
 /** Termos de cultura presentes no texto (usado como pré-filtro e como alternativa sem IA). */
@@ -38,5 +23,5 @@ export function pareceNaoEdital(titulo: string, descricao: string): boolean {
 }
 
 export function limparCacheCultura(): void {
-  cache = null;
+  clearCulturaCache();
 }

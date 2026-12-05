@@ -21,6 +21,7 @@ import {
   Trash2,
   FlaskConical,
   Minus,
+  Palette,
 } from 'lucide-react';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -36,6 +37,13 @@ interface WhitelistData {
 interface BlacklistData {
   blacklist: string[];
   excecoes: Record<string, string[]>;
+}
+
+type ListaCultura = 'termos' | 'excluir';
+
+interface CulturaData {
+  termos: string[];
+  excluir: string[];
 }
 
 interface FiltrosStats {
@@ -55,11 +63,16 @@ const CATEGORIA_LABELS: Record<Categoria, string> = {
   contexto_geral: 'Contexto Geral',
 };
 
+const ROTULO_LISTA_CULTURA: Record<ListaCultura, string> = {
+  termos: 'Termos de cultura',
+  excluir: 'Não é edital (excluir)',
+};
+
 const GENERIC_TERMS = ['edital', 'projeto', 'programa', 'solução', 'ferramenta', 'bolsa', 'auxílio', 'investimento'];
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-type TabId = 'whitelist' | 'blacklist' | 'simulador';
+type TabId = 'whitelist' | 'blacklist' | 'cultura' | 'simulador';
 
 export default function FiltrosPage() {
   const { showToast } = useToast();
@@ -81,6 +94,12 @@ export default function FiltrosPage() {
   const [novoTermoWL, setNovoTermoWL] = useState('');
   const [addingWL, setAddingWL] = useState(false);
 
+  // ── Cultura state ──
+  const [cultura, setCultura] = useState<CulturaData | null>(null);
+  const [listaCultura, setListaCultura] = useState<ListaCultura>('termos');
+  const [novoTermoCult, setNovoTermoCult] = useState('');
+  const [addingCult, setAddingCult] = useState(false);
+
   // ── Blacklist state ──
   const [blacklistSearch, setBlacklistSearch] = useState('');
   const [expandedTermos, setExpandedTermos] = useState<Set<string>>(new Set());
@@ -99,6 +118,7 @@ export default function FiltrosPage() {
       if (!res.ok) throw new Error(data.error || 'Erro desconhecido');
       setWhitelist(data.whitelist);
       setBlacklist(data.blacklist);
+      setCultura(data.cultura);
       setStats(data.stats);
     } catch (err: any) {
       addToast('error', 'Falha ao carregar filtros', err.message);
@@ -108,6 +128,55 @@ export default function FiltrosPage() {
   }, [addToast]);
 
   useEffect(() => { loadData(); }, [loadData]);
+
+  // ─── Cultura actions ─────────────────────────────────────────────────────────
+
+  const handleAddCultura = async () => {
+    const termo = novoTermoCult.trim().toLowerCase();
+    if (!termo) return;
+    setAddingCult(true);
+    try {
+      const res = await fetch('/api/v1/filtros/cultura', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lista: listaCultura, termo }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+
+      setCultura((prev) => {
+        if (!prev) return prev;
+        const lista = [...prev[listaCultura], termo].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+        return { ...prev, [listaCultura]: lista };
+      });
+      setNovoTermoCult('');
+      addToast('success', 'Termo adicionado', `"${termo}" adicionado em ${ROTULO_LISTA_CULTURA[listaCultura]}`);
+    } catch (err: any) {
+      addToast('error', 'Erro ao adicionar', err.message);
+    } finally {
+      setAddingCult(false);
+    }
+  };
+
+  const handleRemoveCultura = async (lista: ListaCultura, termo: string) => {
+    try {
+      const res = await fetch('/api/v1/filtros/cultura', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lista, termo }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+
+      setCultura((prev) => {
+        if (!prev) return prev;
+        return { ...prev, [lista]: prev[lista].filter((t) => t !== termo) };
+      });
+      addToast('success', 'Termo removido', `"${termo}" removido de ${ROTULO_LISTA_CULTURA[lista]}`);
+    } catch (err: any) {
+      addToast('error', 'Erro ao remover', err.message);
+    }
+  };
 
   // ─── Whitelist actions ───────────────────────────────────────────────────────
 
@@ -448,6 +517,15 @@ export default function FiltrosPage() {
                   <span className="filter-tab-count">{stats?.totalBlacklist ?? 0}</span>
                 </button>
                 <button
+                  className={`filter-tab ${activeTab === 'cultura' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('cultura')}
+                  id="tab-cultura"
+                >
+                  <Palette style={{ width: '1rem', height: '1rem' }} />
+                  Cultura
+                  <span className="filter-tab-count">{cultura ? cultura.termos.length + cultura.excluir.length : 0}</span>
+                </button>
+                <button
                   className={`filter-tab ${activeTab === 'simulador' ? 'active' : ''}`}
                   onClick={() => setActiveTab('simulador')}
                   id="tab-simulador"
@@ -535,6 +613,69 @@ export default function FiltrosPage() {
                           term={termo}
                           variant="whitelist"
                           onRemove={() => handleRemoveWhitelist(activeCategoria, termo)}
+                        />
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ── Tab: Cultura ───────────────────────────────────────────── */}
+              {activeTab === 'cultura' && cultura && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                  <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-muted)', margin: 0 }}>
+                    Termos de cultura apontam editais culturais. Os de &quot;não é edital&quot; marcam notícias, resultados e outros textos que não são chamadas.
+                  </p>
+
+                  {/* List pills */}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    {(['termos', 'excluir'] as ListaCultura[]).map((lista) => (
+                      <button
+                        key={lista}
+                        className={`category-pill ${listaCultura === lista ? 'active' : ''}`}
+                        onClick={() => setListaCultura(lista)}
+                        id={`pill-cultura-${lista}`}
+                      >
+                        {ROTULO_LISTA_CULTURA[lista]}
+                        <span style={{ fontWeight: 400, opacity: 0.7 }}>({cultura[lista].length})</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Add */}
+                  <div className="add-term-row">
+                    <Input
+                      id="cultura-new-term"
+                      aria-label={`Novo termo em ${ROTULO_LISTA_CULTURA[listaCultura]}`}
+                      placeholder={`Novo termo em ${ROTULO_LISTA_CULTURA[listaCultura]}...`}
+                      value={novoTermoCult}
+                      onChange={(e) => setNovoTermoCult(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleAddCultura()}
+                      style={{ flex: 1 }}
+                    />
+                    <Button
+                      id="cultura-add-btn"
+                      onClick={handleAddCultura}
+                      disabled={addingCult || !novoTermoCult.trim()}
+                    >
+                      {addingCult ? <Spinner /> : <Plus style={{ width: '1rem', height: '1rem' }} />}
+                      Adicionar
+                    </Button>
+                  </div>
+
+                  {/* Terms grid */}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.375rem', minHeight: '3rem' }}>
+                    {cultura[listaCultura].length === 0 ? (
+                      <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-muted)' }}>
+                        Nenhum termo nesta lista.
+                      </p>
+                    ) : (
+                      cultura[listaCultura].map((termo) => (
+                        <TermTag
+                          key={termo}
+                          term={termo}
+                          variant={listaCultura === 'termos' ? 'whitelist' : 'blacklist'}
+                          onRemove={() => handleRemoveCultura(listaCultura, termo)}
                         />
                       ))
                     )}

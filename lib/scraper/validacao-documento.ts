@@ -3,10 +3,18 @@ import { registrarUsoJev } from '../ai/uso-ia';
 import { DOCUMENTO_ACEITAR, DOCUMENTO_DESCARTAR, DOCUMENTO_MINIMO_DE_GRUPOS, DOCUMENTO_GRUPOS_SEM_JEV } from '../triagem/limiares';
 
 /** Termos que só aparecem em item de menu ou página institucional: valem em qualquer tamanho de título. */
-const MENU_INEQUIVOCO = /\b(ouvidoria|corregedoria|dados abertos|lei de acesso|acesso [àa] informa[çc][ãa]o|perguntas frequentes|d[úu]vidas frequentes|mapa do site|fale conosco|pol[íi]tica de privacidade|termos? de uso|prote[çc][ãa]o de dados|informa[çc][õo]es classificadas|todas as parcerias|presta[çc][ãa]o de contas|receitas e despesas|dados da administra[çc][ãa]o|saiba mais sobre|central de (atendimento|conte[úu]do)|centrais de conte[úu]do|redes de atendimento|links? de compartilhamento|compartilhe|buscar servi[çc]os|minhas solicita[çc][õo]es|painel estat[íi]stico|portal gov\.?br|base jur[íi]dica|regimento interno|estatuto d[oa]|carta de servi[çc]os|certid[ãa]o negativa|agenda de autoridades|plataforma lattes|canais d[oa])\b/i;
+const MENU_INEQUIVOCO = /\b(ouvidoria|corregedoria|dados abertos|lei de acesso|acesso [àa] informa[çc][ãa]o|perguntas frequentes|d[úu]vidas frequentes|mapa do site|fale conosco|pol[íi]tica de privacidade|termos? de uso|prote[çc][ãa]o de dados|informa[çc][õo]es classificadas|todas as parcerias|presta[çc][ãa]o de contas|receitas e despesas|dados da administra[çc][ãa]o|saiba mais sobre|central de (atendimento|conte[úu]do)|centrais de conte[úu]do|redes de atendimento|links? de compartilhamento|compartilhe|buscar servi[çc]os|minhas solicita[çc][õo]es|painel estat[íi]stico|portal gov\.?br|base jur[íi]dica|regimento interno|estatuto d[oa]|carta de servi[çc]os|certid[ãa]o negativa|agenda de autoridades|plataforma lattes|canais d[oa]|mais not[íi]cias|link para copiar|copiar para [áa]rea de transfer[êe]ncia|servi[çc]o de informa[çc][ãa]o ao cidad[ãa]o)\b/i;
 
 /** Palavras comuns demais para valer sozinhas: só contam em títulos curtos, como os de menu. */
-const MENU_SO_EM_TITULO_CURTO = /\b(diretoria|presid[êe]ncia|categorias|treinamentos?|participa[çc][ãa]o social|manual|guias?|tutoriais?|galeria|agendamento|pain[eé]is?|programas estrat[ée]gicos|biografia|governan[çc]a|servidores|acessibilidade|diretrizes|a[çc][õo]es e programas|institucional|contato|sobre o|pol[íi]tica de|servi[çc]os para|composi[çc][ãa]o|resultados|entrevistas)\b/i;
+const MENU_SO_EM_TITULO_CURTO = /\b(diretoria|presid[êe]ncia|categorias|treinamentos?|participa[çc][ãa]o social|manual|guias?|tutoriais?|galeria|agendamento|pain[eé]is?|programas estrat[ée]gicos|biografia|governan[çc]a|servidores|acessibilidade|diretrizes|a[çc][õo]es e programas|institucional|contato|sobre o|pol[íi]tica de|servi[çc]os para|composi[çc][ãa]o|resultados|entrevistas|compet[êe]ncias|licita[çc][õo]es e contratos|san[çc][õo]es administrativas|cobran[çc]a administrativa)\b/i;
+
+/** Manchete de notícia (verbo de anúncio ou resultado de seleção): vale mesmo com palavra de chamada no título. */
+const MANCHETE_DE_NOTICIA = /(?<![0-9A-Za-zÀ-ÖØ-öø-ÿ])(divulga|divulgam|divulgou|anuncia|anunciam|anunciou|pr[éêe]-?selecionad[oa]s?|homologa|homologam|homologou)(?![0-9A-Za-zÀ-ÖØ-öø-ÿ])|(?<![0-9A-Za-zÀ-ÖØ-öø-ÿ])resultado (preliminar|final)(?![0-9A-Za-zÀ-ÖØ-öø-ÿ])/i;
+
+/** "confira" de manchete de notícia; só decide sozinho se o título não traz palavra de edital (ver tituloInstitucional). */
+const CONFIRA_NOTICIA = /(?<![0-9A-Za-zÀ-ÖØ-öø-ÿ])confiram?(?![0-9A-Za-zÀ-ÖØ-öø-ÿ])/i;
+
+const PALAVRA_DE_EDITAL = /(?<![0-9A-Za-zÀ-ÖØ-öø-ÿ])(edital|editais|chamadas?|chamamentos?)(?![0-9A-Za-zÀ-ÖØ-öø-ÿ])/i;
 
 /** Sinal de que o título abre inscrições (palavra de chamada ou ano): menu de portal quase nunca tem. */
 const SINAL_DE_CHAMADA = /\b(edital|editais|chamada|chamamento|sele[çc][ãa]o|concurso|pr[êe]mio|fomento|bolsas?|inscri[çc][õo]es|convocat[óo]ria|cadastro)\b|\b20\d\d\b/i;
@@ -16,6 +24,9 @@ const PALAVRAS_TITULO_CURTO = 5;
 /** Regra 1: o título (ou o endereço) parece um item de menu e não um edital. */
 export function tituloInstitucional(titulo: string, link = ''): boolean {
   if (/\b(edital|chamada)\b.{0,6}n[ºo°]?\s*\d+/i.test(titulo) || /\.pdf(\?|$)/i.test(link)) return false;
+  if (MANCHETE_DE_NOTICIA.test(titulo)) return true;
+  // "confira" sozinho é chamada de edital ("confira o edital"): só vale como notícia sem essas palavras
+  if (CONFIRA_NOTICIA.test(titulo) && !PALAVRA_DE_EDITAL.test(titulo)) return true;
   if (SINAL_DE_CHAMADA.test(titulo)) return false;
   if (MENU_INEQUIVOCO.test(titulo)) return true;
   const palavras = titulo.trim().split(/\s+/).length;

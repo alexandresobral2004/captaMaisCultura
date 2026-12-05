@@ -41,9 +41,9 @@ export function filtrarEOrdenarEditais(editais: Edital[], filtros: FiltrosEditai
 return editais.filter(edital => {
   if (edital.statusAnalise === 'descartado') return false; // Esconde os descartados
 
-  // Validação manual: inválido some da lista padrão; com "Mostrar inválidos" a lista traz só eles
-  const ehInvalido = edital.validacaoEdital === 'invalido';
-  if (filtros.mostrarInvalidos ? !ehInvalido : ehInvalido) return false;
+  // Inválido (validação manual) e fora do escopo somem da lista padrão; com "Mostrar inválidos" a lista traz só eles
+  const ehOculto = edital.validacaoEdital === 'invalido' || Boolean(edital.foraDoEscopo);
+  if (filtros.mostrarInvalidos ? !ehOculto : ehOculto) return false;
 
   // Busca ignora maiúsculas, acentos e quebras de linha do PDF; cobre o texto completo, não só a descrição
   const termo = normalizarBusca(filtros.busca);

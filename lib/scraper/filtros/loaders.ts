@@ -4,23 +4,27 @@ import {
   WhitelistSchema,
   BlacklistSchema,
   CategoriasSchema,
+  CulturaSchema,
   WhitelistData,
   BlacklistData,
-  CategoriasData
+  CategoriasData,
+  CulturaData
 } from './types';
 import { lerConfiguracao, gravarConfiguracao } from '../../config/configuracoes';
 
-type NomeFiltro = 'whitelist' | 'blacklist' | 'categorias';
+type NomeFiltro = 'whitelist' | 'blacklist' | 'categorias' | 'cultura';
 
 const ARQUIVOS: Record<NomeFiltro, string> = {
   whitelist: 'whitelist-ti.json',
   blacklist: 'blacklist-ti.json',
   categorias: 'categorias-ti.json',
+  cultura: 'cultura.json',
 };
 
 let cachedWhitelist: WhitelistData | null = null;
 let cachedBlacklist: BlacklistData | null = null;
 let cachedCategorias: CategoriasData | null = null;
+let cachedCultura: CulturaData | null = null;
 
 /**
  * Conteúdo mais recente vindo do banco (tabela `configuracoes`, chave `filtros.<nome>`).
@@ -121,6 +125,36 @@ export function loadCategorias(forceReload = false): CategoriasData {
 }
 
 /**
+ * Carrega e valida o JSON da lista de Cultura (termos de cultura e de "não é edital").
+ * Utiliza cache em memória para evitar leituras repetitivas.
+ */
+export function loadCultura(forceReload = false): CulturaData {
+  if (cachedCultura && !forceReload) {
+    return cachedCultura;
+  }
+
+  const filePath = getFilePath(ARQUIVOS.cultura);
+  try {
+    const result = CulturaSchema.safeParse(lerFonte('cultura', filePath));
+    if (!result.success) {
+      throw new Error(`Erro de validação do schema Zod: [${formatarErrosZod(result.error)}]`);
+    }
+
+    cachedCultura = result.data;
+    return cachedCultura;
+  } catch (error: any) {
+    throw new Error(
+      `[Filtros Cultura] Falha crítica ao carregar a lista de cultura (${filePath}): ${error.message}`
+    );
+  }
+}
+
+/** Invalida só o cache da lista de cultura (não mexe nos demais filtros). */
+export function clearCulturaCache(): void {
+  cachedCultura = null;
+}
+
+/**
  * Carrega os filtros do banco para a memória. Na primeira execução, semeia o banco
  * com o arquivo que vem no repositório. Depois disso, o banco é a fonte da verdade.
  */
@@ -158,4 +192,5 @@ export function clearLoadersCache(): void {
   cachedWhitelist = null;
   cachedBlacklist = null;
   cachedCategorias = null;
+  cachedCultura = null;
 }

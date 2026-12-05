@@ -12,7 +12,6 @@
     "bioma",
     "clínico",
     "compliance",
-    "comportamento",
     "comunicação",
     "constitucional",
     "construção",
@@ -28,13 +27,11 @@
     "filosofia",
     "florestal",
     "gestão",
-    "história",
     "hospitalar",
     "humanidades",
     "imóvel",
     "jornalismo",
     "jurisprudência",
-    "legal",
     "linguística",
     "literatura",
     "marketing",
@@ -102,6 +99,10 @@
       "tecnologias de informação e comunicação",
       "tic"
     ],
+    "construção": [
+      "construção de software",
+      "construção de sistemas"
+    ],
     "direito": [
       "direito autoral de software",
       "direito digital",
@@ -116,6 +117,9 @@
       "gestão de ti",
       "gestão tecnológica",
       "lgpd, compliance & gestão de riscos"
+    ],
+    "propriedade": [
+      "propriedade intelectual"
     ],
     "saúde": [
       "e-health",

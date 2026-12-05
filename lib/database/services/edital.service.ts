@@ -85,8 +85,9 @@ export class EditalService {
   }
 
   /**
-   * Exclui o edital (soft-delete). Se o prazo já venceu, ele fica bloqueado e as buscas não o baixam
-   * de novo; os demais (prazo em aberto, "a confirmar" ou sem data) podem voltar se reaparecerem num portal.
+   * Exclui o edital (soft-delete). Fica bloqueado (as buscas não o baixam de novo) se o prazo já venceu,
+   * se está fora do escopo (`foraDoEscopo`) ou se foi marcado como inválido na validação manual.
+   * Os demais (prazo em aberto, "a consulta", "a confirmar" ou sem data) podem voltar se reaparecerem num portal.
    */
   async deletar(id: string) {
     const edital = await this.editalRepo.findByIdNotDeleted(id);
@@ -114,7 +115,10 @@ export class EditalService {
 
     // 3. Soft-delete do edital (marca como deleted, não remove do banco)
     // Vencido é bloqueado: não há por que baixá-lo de novo
-    const bloqueado = prazoVencido(edital.dataLimite);
+    // Fora do escopo ou inválido na validação manual não é edital: bloqueia mesmo com prazo em aberto.
+    const bloqueado = prazoVencido(edital.dataLimite)
+      || Boolean(edital.foraDoEscopo)
+      || edital.validacaoEdital === 'invalido';
     await this.editalRepo.softDelete(id, bloqueado);
 
     return { ...edital, deletedAt: new Date().toISOString(), bloqueado };

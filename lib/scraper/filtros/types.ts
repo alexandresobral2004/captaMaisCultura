@@ -33,3 +33,10 @@ export const CategoriasSchema = z.object({
 });
 
 export type CategoriasData = z.infer<typeof CategoriasSchema>;
+
+export const CulturaSchema = z.object({
+  termos: z.array(z.string()),
+  excluir: z.array(z.string())
+});
+
+export type CulturaData = z.infer<typeof CulturaSchema>;

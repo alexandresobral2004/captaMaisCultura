@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
-import { loadWhitelist, loadBlacklist, loadCategorias, clearLoadersCache } from '../lib/scraper/filtros/loaders';
+import { loadWhitelist, loadBlacklist, loadCategorias, loadCultura, clearLoadersCache, clearCulturaCache } from '../lib/scraper/filtros/loaders';
+import { limparCacheCultura } from '../lib/triagem/cultura';
 
 describe('IT Filters Loaders', () => {
   beforeEach(() => {
@@ -61,6 +62,27 @@ describe('IT Filters Loaders', () => {
     expect(categorias.normalizacaoTipo).toBeTypeOf('object');
     expect(Array.isArray(categorias.regrasInferenciaTecnologia)).toBe(true);
     expect(Array.isArray(categorias.regrasInferenciaTipo)).toBe(true);
+  });
+
+  it('deve carregar a lista de cultura (termos e excluir) do arquivo de semente', () => {
+    const cultura = loadCultura();
+    expect(Array.isArray(cultura.termos)).toBe(true);
+    expect(Array.isArray(cultura.excluir)).toBe(true);
+    expect(cultura.termos).toContain('cultura');
+  });
+
+  it('limparCacheCultura invalida só a cultura, não a whitelist', () => {
+    const whitelist = loadWhitelist();
+    const cultura = loadCultura();
+    limparCacheCultura();
+    expect(loadWhitelist()).toBe(whitelist);
+    expect(loadCultura()).not.toBe(cultura);
+  });
+
+  it('clearCulturaCache recarrega a cultura do zero', () => {
+    const cultura = loadCultura();
+    clearCulturaCache();
+    expect(loadCultura()).not.toBe(cultura);
   });
 
   it('deve falhar com erro amigável se o arquivo JSON não existir', () => {

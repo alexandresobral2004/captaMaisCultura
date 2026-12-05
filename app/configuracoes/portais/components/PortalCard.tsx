@@ -8,8 +8,6 @@ import {
   Link2, 
   Edit2, 
   Trash2, 
-  Power, 
-  PowerOff,
   Clock,
   ChevronDown,
   ChevronUp
@@ -63,10 +61,10 @@ export function PortalCard({ portal, onEdit, onToggle, onDelete }: PortalCardPro
   };
 
   return (
-    <div className={`bg-slate-800/50 border rounded-lg overflow-hidden transition-all ${portal.ativo ? 'border-slate-600' : 'border-slate-700 opacity-60'}`}>
+    <div className={`bg-slate-800/50 border rounded-lg overflow-hidden transition-all ${portal.ativo ? 'border-slate-600' : 'border-slate-700'}`}>
       <div className="p-4">
         <div className="flex items-start justify-between gap-4">
-          <div className="flex-1 min-w-0">
+          <div className={`flex-1 min-w-0 ${portal.ativo ? '' : 'opacity-60'}`}>
             <div className="flex items-center gap-2 mb-1">
               <Globe className="w-4 h-4 text-slate-400 flex-shrink-0" />
               <h3 className="font-medium text-slate-100 truncate">{portal.nome}</h3>
@@ -88,11 +86,23 @@ export function PortalCard({ portal, onEdit, onToggle, onDelete }: PortalCardPro
 
           <div className="flex items-center gap-1">
             <button
+              type="button"
+              role="switch"
+              aria-checked={portal.ativo}
+              aria-label={`${portal.nome}: ${portal.ativo ? 'ativo, clique para desativar' : 'inativo, clique para ativar'}`}
               onClick={() => onToggle(portal.id)}
-              className={`p-2 rounded-lg transition-colors ${portal.ativo ? 'bg-green-900/30 hover:bg-green-900/50 text-green-400' : 'bg-slate-700 hover:bg-slate-600 text-slate-400'}`}
-              title={portal.ativo ? 'Desativar' : 'Ativar'}
+              className="flex items-center gap-2 px-2 py-1.5 mr-1 rounded-lg hover:bg-slate-700/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
-              {portal.ativo ? <Power className="w-4 h-4" /> : <PowerOff className="w-4 h-4" />}
+              <span
+                className={`relative inline-flex h-5 w-9 flex-shrink-0 rounded-full transition-colors ${portal.ativo ? 'bg-green-600' : 'bg-slate-600'}`}
+              >
+                <span
+                  className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${portal.ativo ? 'translate-x-[18px]' : 'translate-x-0.5'}`}
+                />
+              </span>
+              <span className={`text-xs font-medium w-11 text-left ${portal.ativo ? 'text-green-400' : 'text-slate-300'}`}>
+                {portal.ativo ? 'Ativo' : 'Inativo'}
+              </span>
             </button>
             <button
               onClick={() => onEdit(portal)}

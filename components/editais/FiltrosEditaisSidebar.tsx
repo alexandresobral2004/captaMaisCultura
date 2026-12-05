@@ -83,7 +83,7 @@ export function FiltrosEditaisSidebar({ filtros, onChange }: FiltrosEditaisSideb
                 checked={filtros.mostrarInvalidos}
                 onChange={(e) => atualizar({ mostrarInvalidos: e.target.checked })}
               />
-              Mostrar inválidos
+              Mostrar inválidos e fora do escopo
             </label>
           </div>
 
