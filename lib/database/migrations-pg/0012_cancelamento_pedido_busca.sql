@@ -1,0 +1,1 @@
+ALTER TABLE "jobs" ADD COLUMN "cancelamento_pedido_em" text;

@@ -5,8 +5,9 @@ import { db, ehPostgres } from '../database/db';
 import type { Consulta } from '../database/consulta';
 import { buscasEditais } from '../database/schema';
 import { JobRepository, TEMPO_PENDENTE_MS, TEMPO_SEM_ATUALIZACAO_MS, MENSAGEM_WORKER_INDISPONIVEL } from '../jobs/job-repository';
-import { TipoJob } from '../jobs/job-types';
+import { JobStatus, TipoJob } from '../jobs/job-types';
 import { ehConflitoDeFila } from '../jobs/enfileirar';
+import { MENSAGEM_BUSCA_CANCELADA } from './progresso-busca';
 
 /** Quantas buscas por novos editais podem ser iniciadas dentro da janela abaixo. */
 export const LIMITE_BUSCAS = 2;
@@ -211,6 +212,38 @@ export async function finalizarBuscaAsync(id: number, stats: EstatisticasBusca, 
   await (db as any).execute(
     sql`UPDATE buscas_editais SET status = ${falhou ? 'erro' : 'concluida'}, concluida_em = ${agora.toISOString()}, novos = ${stats.novos}, ja_existentes = ${stats.jaExistentes}, descartados = ${stats.descartados}, com_erro = ${stats.comErro}, mensagem = ${stats.mensagem ?? null} WHERE id = ${id}`
   );
+}
+
+export type ResultadoCancelamento =
+  | { ok: true; encerrada: boolean }
+  | { ok: false; motivo: 'nao_encontrada' | 'ja_terminou' };
+
+/**
+ * Pede a parada da busca manual de um job. PENDENTE: encerra na hora (job e busca em erro; erro não gasta o limite).
+ * RODANDO: só grava o pedido, e o worker para antes do próximo portal ou item (encerrada: false).
+ */
+export async function pedirCancelamentoBuscaAsync(jobId: string, agora = new Date()): Promise<ResultadoCancelamento> {
+  const repositorio = new JobRepository();
+  const job = await repositorio.buscarPorId(jobId);
+  if (!job) return { ok: false, motivo: 'nao_encontrada' };
+  if (job.status !== JobStatus.PENDENTE && job.status !== JobStatus.RODANDO) return { ok: false, motivo: 'ja_terminou' };
+  if (job.status === JobStatus.RODANDO) {
+    await repositorio.pedirCancelamento(jobId);
+    return { ok: true, encerrada: false };
+  }
+
+  // O worker pode pegar o job neste instante: o status na condição do UPDATE decide quem ganha
+  const encerrada = await db.transaction(async (tx: Consulta) => {
+    const encerrou = await new JobRepository(tx).encerrarPendenteCancelado(jobId, agora);
+    if (encerrou) {
+      await tx.execute(sql`UPDATE buscas_editais SET status = 'erro', concluida_em = ${agora.toISOString()}, mensagem = ${MENSAGEM_BUSCA_CANCELADA} WHERE job_id = ${jobId} AND status = 'pendente'`);
+    }
+    return encerrou;
+  });
+  if (encerrada) return { ok: true, encerrada: true };
+
+  await repositorio.pedirCancelamento(jobId);
+  return { ok: true, encerrada: false };
 }
 
 /** Linha da busca criada para um job de busca manual. */

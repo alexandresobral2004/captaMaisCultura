@@ -14,6 +14,8 @@ export interface Edital {
   /** Validação manual (admin/editor). Inválido sai da lista padrão. NULL = não avaliado. */
   validacaoEdital?: 'valido' | 'invalido' | null;
   validacaoEditalMotivo?: string | null;
+  /** Fora do escopo do Capta+: some da lista padrão, como o inválido. */
+  foraDoEscopo?: boolean | number | null;
   erroAnalise?: string;
   fonteConteudo?: string;
   analiseIA?: {

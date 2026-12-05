@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { jobs } from '../database/schema';
 import { BaseRepository } from '../database/repositories/base.repository';
 import { JobStatus, JobPhase, JobProgresso, JobRecord, ErroFase, TipoJob } from './job-types';
-import type { ProgressoBusca } from '../scraper/progresso-busca';
+import { MENSAGEM_BUSCA_CANCELADA, type ProgressoBusca } from '../scraper/progresso-busca';
 import type { Consulta } from '../database/consulta';
 
 /** Job sem atualização há mais que isso é considerado órfão (processo morto). */
@@ -201,6 +201,26 @@ export class JobRepository extends BaseRepository {
     return result.length;
   }
 
+  /**
+   * Encerra um job PENDENTE cancelado pelo usuário antes de o worker pegá-lo.
+   * Devolve false se o worker já o reivindicou (aí o pedido vira parada cooperativa).
+   */
+  async encerrarPendenteCancelado(id: string, agora = new Date()): Promise<boolean> {
+    const agoraIso = agora.toISOString();
+    const result = await this.database
+      .update(jobs)
+      .set({
+        status: JobStatus.ERRO,
+        finalizadoEm: agoraIso,
+        atualizadoEm: agoraIso,
+        cancelamentoPedidoEm: agoraIso,
+        erroDetalhes: JSON.stringify([{ mensagem: MENSAGEM_BUSCA_CANCELADA, timestamp: agoraIso }]),
+      })
+      .where(and(eq(jobs.id, id), eq(jobs.status, JobStatus.PENDENTE)))
+      .returning({ id: jobs.id });
+    return result.length > 0;
+  }
+
   /** Busca um job PENDENTE (aguardando worker). */
   async buscarPendente(): Promise<JobRecord | null> {
     const [pendente] = await this.database
@@ -256,6 +276,27 @@ export class JobRepository extends BaseRepository {
       .update(jobs)
       .set({ progresso: JSON.stringify(progresso), atualizadoEm: new Date().toISOString() })
       .where(eq(jobs.id, id));
+  }
+
+  /**
+   * Grava o pedido de parada de um job ativo (PENDENTE ou RODANDO). Idempotente: o primeiro pedido
+   * fica gravado e os seguintes não mudam nada. Job já terminado não recebe pedido.
+   */
+  async pedirCancelamento(id: string): Promise<void> {
+    await this.database
+      .update(jobs)
+      .set({ cancelamentoPedidoEm: new Date().toISOString() })
+      .where(and(eq(jobs.id, id), inArray(jobs.status, [JobStatus.PENDENTE, JobStatus.RODANDO]), isNull(jobs.cancelamentoPedidoEm)));
+  }
+
+  /** O usuário pediu a parada deste job? O worker confere isso entre um passo e outro. */
+  async cancelamentoPedido(id: string): Promise<boolean> {
+    const [linha] = await this.database
+      .select({ pedidoEm: jobs.cancelamentoPedidoEm })
+      .from(jobs)
+      .where(eq(jobs.id, id))
+      .limit(1);
+    return Boolean(linha?.pedidoEm);
   }
 
   /** Job mais recente de um tipo (por data de início). */

@@ -502,6 +502,8 @@ export const jobs = pgTable('jobs', {
   fase: text('fase'),
   // Andamento da busca manual (JSON stringificado); null nas varreduras semanais
   progresso: text('progresso'),
+  // Pedido de parada da busca manual (cancelamento cooperativo): o worker confere entre um passo e outro
+  cancelamentoPedidoEm: text('cancelamento_pedido_em'),
   // Contadores de progresso por fase
   totalEncontrados: integer('total_encontrados').default(0),
   totalValidados: integer('total_validados').default(0),

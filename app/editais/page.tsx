@@ -102,6 +102,8 @@ export default function EditaisPage() {
   // Busca de novos editais: no máximo 2 por semana (controlado no servidor)
   const [situacaoBusca, setSituacaoBusca] = useState<SituacaoBusca | null>(null);
   const [resumoBusca, setResumoBusca] = useState<string | null>(null);
+  // Busca parada pelo usuário: o resumo fica em tom neutro, e não de sucesso
+  const [resumoBuscaCancelada, setResumoBuscaCancelada] = useState(false);
   const [jobBusca, setJobBusca] = useState<string | null>(null);
 
   const carregarSituacaoBusca = useCallback(async () => {
@@ -142,7 +144,10 @@ export default function EditaisPage() {
     setJobBusca(null);
     setSearching(false);
     if (progresso.etapa === 'erro') setError(mensagemFinal(progresso));
-    else setResumoBusca(mensagemFinal(progresso));
+    else {
+      setResumoBusca(mensagemFinal(progresso));
+      setResumoBuscaCancelada(progresso.etapa === 'cancelada');
+    }
     fetchEditais();
     carregarSituacaoBusca();
   };
@@ -333,6 +338,8 @@ export default function EditaisPage() {
   const idsVisiveis = editaisFiltrados.map(e => e.id);
   const selecionadosVisiveis = idsVisiveis.filter(id => selecionados.has(id));
   const todosVisiveisSelecionados = idsVisiveis.length > 0 && selecionadosVisiveis.length === idsVisiveis.length;
+  const validadosNaSelecao = editaisFiltrados.filter(e => selecionados.has(e.id) && e.validacaoEdital === 'valido').length;
+  const mensagemExclusaoLote = `Excluir ${selecionadosVisiveis.length} edital(is)? Os PDFs serão removidos. Os vencidos, os fora do escopo e os marcados como inválidos não voltam mais; os demais podem voltar numa busca futura se reaparecerem num portal.${validadosNaSelecao > 0 ? ` Atenção: ${validadosNaSelecao} deles foram validados como edital válido.` : ''}`;
   const alternarTodos = () => {
     setSelecionados(todosVisiveisSelecionados ? new Set() : new Set(idsVisiveis));
   };
@@ -389,7 +396,7 @@ export default function EditaisPage() {
                 </span>
               )}
               {resumoBusca && (
-                <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-success, #16a34a)' }}>{resumoBusca}</span>
+                <span style={{ fontSize: 'var(--font-size-xs)', color: resumoBuscaCancelada ? 'var(--color-text-muted, #64748b)' : 'var(--color-success, #16a34a)' }}>{resumoBusca}</span>
               )}
             </div>
           </div>
@@ -817,7 +824,7 @@ export default function EditaisPage() {
       <ConfirmDialog
         aberto={confirmarLote !== null}
         titulo="Excluir editais selecionados"
-        mensagem={`Excluir ${selecionadosVisiveis.length} edital(is)? Os PDFs serão removidos. Os já vencidos não voltam mais; os demais podem voltar numa busca futura se reaparecerem num portal.`}
+        mensagem={mensagemExclusaoLote}
         textoConfirmar={`Excluir ${selecionadosVisiveis.length}`}
         perigoso
         carregando={excluindoLote}

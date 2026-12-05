@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:all": "sh scripts/dev-all.sh",
+    "worker": "tsx scripts/worker.ts",
     "dev:watch": "nodemon",
     "build": "next build",
     "start": "next start",

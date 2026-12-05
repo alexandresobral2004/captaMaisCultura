@@ -340,6 +340,9 @@ export function criarTabelas(sqlite: Database.Database) {
     if (!colunasJobs.includes('progresso')) {
       sqlite.exec(`ALTER TABLE jobs ADD COLUMN progresso TEXT`);
     }
+    if (!colunasJobs.includes('cancelamento_pedido_em')) {
+      sqlite.exec(`ALTER TABLE jobs ADD COLUMN cancelamento_pedido_em TEXT`);
+    }
     // Bancos com uso_ia criada antes do projeto_id ganham a coluna
     const colunasUsoIa = (sqlite.prepare("PRAGMA table_info(uso_ia)").all() as any[]).map((col: any) => col.name);
     if (!colunasUsoIa.includes('projeto_id')) {

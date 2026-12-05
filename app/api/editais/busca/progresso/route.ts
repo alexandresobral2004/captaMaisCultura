@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { progressoInicial, type ProgressoBusca } from '@/lib/scraper/progresso-busca';
+import { MENSAGEM_BUSCA_CANCELADA, progressoInicial, type ProgressoBusca } from '@/lib/scraper/progresso-busca';
 import { JobRepository } from '@/lib/jobs/job-repository';
 import { type JobRecord, JobStatus, TipoJob } from '@/lib/jobs/job-types';
 import { recuperarOrfaosAsync } from '@/lib/scraper/controle-busca';
@@ -30,6 +30,10 @@ function mensagemDoErro(erroDetalhes: string | null): string {
  * A tela precisa ver a etapa final, senão fica em "buscando" para sempre.
  */
 function progressoDoJob(job: JobRecord): ProgressoBusca {
+  // Parada pedida pelo usuário: etapa própria (tom neutro na tela), e não erro
+  if (job.status === JobStatus.ERRO && mensagemDoErro(job.erroDetalhes) === MENSAGEM_BUSCA_CANCELADA) {
+    return { ...(job.progresso ?? progressoInicial()), etapa: 'cancelada', atual: null, percentual: null, estimativaSegundos: null };
+  }
   if (job.status === JobStatus.ERRO && job.progresso?.etapa !== 'erro') {
     return { ...(job.progresso ?? progressoInicial()), etapa: 'erro', atual: mensagemDoErro(job.erroDetalhes) };
   }

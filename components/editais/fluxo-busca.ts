@@ -61,10 +61,43 @@ function ehProgresso(x: unknown): x is ProgressoBusca {
 }
 
 export function ehFimDaBusca(p: ProgressoBusca): boolean {
-  return p.etapa === "concluida" || p.etapa === "erro"
+  return p.etapa === "concluida" || p.etapa === "erro" || p.etapa === "cancelada"
 }
 
 export function mensagemFinal(p: ProgressoBusca): string {
   if (p.etapa === "erro") return "A busca terminou com erro. Ela não conta no limite semanal."
+  if (p.etapa === "cancelada") return "Busca interrompida pelo usuário. Os editais já verificados ficam salvos."
   return `Busca concluída: ${p.uteis} úteis, ${p.paraRevisar} para revisar, ${p.jaExistentes} já existiam, ${p.descartados} descartados.`
+}
+
+/** Frase do tempo restante da etapa atual. `segundos` é null quando ainda não há base para estimar. */
+export function textoTempoRestante(segundos: number | null): string {
+  if (segundos === null) return "calculando o tempo restante..."
+  if (segundos < 60) return "faltam menos de 1 min"
+  return `faltam ~${Math.round(segundos / 60)} min`
+}
+
+const MENSAGEM_PARADA_FALHOU = "Não foi possível parar a busca. Tente de novo."
+
+/** Pede a parada da busca. Pendente é encerrada na hora; em execução, o worker para no próximo passo. */
+export async function pedirParadaBusca(
+  jobId: string,
+  fetchFn: Buscador = fetch,
+): Promise<{ ok: true; encerrada: boolean } | { ok: false; mensagem: string }> {
+  try {
+    const res = await fetchFn("/api/editais/busca/cancelar", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jobId }),
+    })
+    const corpo: unknown = await res.json().catch(() => ({}))
+    if (res.ok) {
+      const encerrada = typeof corpo === "object" && corpo !== null && "encerrada" in corpo && corpo.encerrada === true
+      return { ok: true, encerrada }
+    }
+    const erro = typeof corpo === "object" && corpo !== null && "error" in corpo && typeof corpo.error === "string" ? corpo.error : null
+    return { ok: false, mensagem: erro ?? MENSAGEM_PARADA_FALHOU }
+  } catch {
+    return { ok: false, mensagem: MENSAGEM_PARADA_FALHOU }
+  }
 }

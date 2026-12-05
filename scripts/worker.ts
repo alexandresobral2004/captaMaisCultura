@@ -38,7 +38,12 @@ async function main() {
     console.error('⚠️ [Worker] Falha ao carregar filtros; usando arquivos do repositório:', erro);
   }
 
-  iniciarScheduler();
+  // Local (dev:all): sem agendador, para o worker não iniciar varredura sozinho; buscas só pelo botão
+  if (process.env.WORKER_SEM_AGENDADOR !== '1') {
+    iniciarScheduler();
+  } else {
+    console.log('⏸️ [Worker] Agendador desligado (WORKER_SEM_AGENDADOR=1): só busca manual');
+  }
 
   const repository = new JobRepository();
   console.log('👷 [Worker] Aguardando varreduras na fila');
