@@ -26,6 +26,8 @@ export interface SituacaoBusca {
   restantes: number;
   /** Já existe uma busca rodando agora. */
   emAndamento: boolean;
+  /** A parada de um job ainda não foi concluída: a busca em andamento ainda não parou. */
+  parando: boolean;
   ultimaBusca: { iniciadaEm: string; status: string; novos: number; jaExistentes: number } | null;
   /** Quando volta a ter busca disponível (só quando restantes = 0). */
   liberadaEm: string | null;
@@ -78,6 +80,7 @@ export function situacaoDaBusca(sqlite: BetterSqlite3.Database, agora = new Date
     usadas,
     restantes,
     emAndamento,
+    parando: false,
     ultimaBusca: ultima
       ? { iniciadaEm: ultima.iniciada_em, status: ultima.status, novos: ultima.novos ?? 0, jaExistentes: ultima.ja_existentes ?? 0 }
       : null,
@@ -133,14 +136,16 @@ export async function situacaoDaBuscaAsync(agora = new Date(), executor: Consult
   const desde = new Date(agora.getTime() - JANELA_DIAS * DIA_MS).toISOString();
 
   // Em andamento: busca manual aguardando ou rodando, ou qualquer job ativo (a varredura semanal também bloqueia)
-  const [contadas, emAndamentoRow, ultima] = await Promise.all([
+  const [contadas, emAndamentoRow, pararRow, ultima] = await Promise.all([
     executor.execute(sql`SELECT iniciada_em FROM buscas_editais WHERE status != 'erro' AND iniciada_em >= ${desde} ORDER BY iniciada_em ASC`),
     executor.execute(sql`SELECT 1 WHERE EXISTS (SELECT 1 FROM buscas_editais WHERE status IN ('pendente', 'em_andamento')) OR EXISTS (SELECT 1 FROM jobs WHERE status IN ('PENDENTE', 'RODANDO'))`),
+    executor.execute(sql`SELECT 1 WHERE EXISTS (SELECT 1 FROM jobs WHERE status IN ('PENDENTE', 'RODANDO') AND cancelamento_pedido_em IS NOT NULL)`),
     executor.execute(sql`SELECT iniciada_em, status, novos, ja_existentes FROM buscas_editais ORDER BY iniciada_em DESC LIMIT 1`),
   ]);
 
   const contadasArr = Array.isArray(contadas) ? contadas : [];
   const emAndamento = Array.isArray(emAndamentoRow) && emAndamentoRow.length > 0;
+  const parando = Array.isArray(pararRow) && pararRow.length > 0;
   const ultimaRow = Array.isArray(ultima) && ultima.length > 0 ? ultima[0] as any : undefined;
 
   const usadas = contadasArr.length;
@@ -154,6 +159,7 @@ export async function situacaoDaBuscaAsync(agora = new Date(), executor: Consult
     usadas,
     restantes,
     emAndamento,
+    parando,
     ultimaBusca: ultimaRow
       ? { iniciadaEm: ultimaRow.iniciada_em, status: ultimaRow.status, novos: ultimaRow.novos ?? 0, jaExistentes: ultimaRow.ja_existentes ?? 0 }
       : null,

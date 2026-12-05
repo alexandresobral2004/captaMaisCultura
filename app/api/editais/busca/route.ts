@@ -16,8 +16,11 @@ export async function POST(request: NextRequest) {
   const inicio = await iniciarBuscaManualAsync();
   if (!inicio.ok) {
     if (inicio.motivo === 'em_andamento') {
+      const erro = inicio.situacao.parando
+        ? 'A busca anterior ainda está sendo interrompida. Tente de novo em alguns instantes.'
+        : 'Já existe uma busca em andamento. Aguarde terminar.';
       return NextResponse.json(
-        { error: 'Já existe uma busca em andamento. Aguarde terminar.', situacao: inicio.situacao },
+        { error: erro, situacao: inicio.situacao },
         { status: 409 }
       );
     }

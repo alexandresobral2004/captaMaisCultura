@@ -23,7 +23,7 @@ export async function enfileirarBuscaManual(fetchFn: Buscador = fetch): Promise<
     return { ok: false, motivo: "erro", mensagem: "A busca foi aceita, mas não recebeu o identificador para acompanhar." }
   }
   if (res.status === 409) {
-    return { ok: false, motivo: "em_andamento", mensagem: "Já existe uma busca em andamento. Aguarde terminar." }
+    return { ok: false, motivo: "em_andamento", mensagem: erro ?? "Já existe uma busca em andamento. Aguarde terminar." }
   }
   if (res.status === 429) {
     return { ok: false, motivo: "limite", mensagem: erro ?? "Limite de buscas semanais atingido." }

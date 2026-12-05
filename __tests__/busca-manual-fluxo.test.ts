@@ -25,8 +25,8 @@ describe('fluxo da busca manual na tela', () => {
     expect(fetchFn).toHaveBeenCalledWith('/api/editais/busca', { method: 'POST' });
   });
 
-  it('409 informa que a busca já está em andamento', async () => {
-    const fetchFn = vi.fn(async () => resposta(409, { error: 'x' }));
+  it('409 sem mensagem do servidor informa que a busca já está em andamento', async () => {
+    const fetchFn = vi.fn(async () => resposta(409, {}));
 
     const r = await enfileirarBuscaManual(fetchFn);
 

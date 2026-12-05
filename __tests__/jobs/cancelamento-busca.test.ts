@@ -57,6 +57,16 @@ describe('cancelamento cooperativo da busca manual', () => {
     expect(await linhaDaBusca(buscaId)).toMatchObject({ status: 'erro', mensagem: MENSAGEM_BUSCA_CANCELADA });
   });
 
+  it('nova busca enquanto a parada ainda não aconteceu vem com parando=true; sem pedido, parando=false', async () => {
+    await criarBusca('job-parando');
+    await new JobRepository().reivindicarProximoPendente();
+    expect((await controle.situacaoDaBuscaAsync()).parando).toBe(false);
+
+    await controle.pedirCancelamentoBuscaAsync('job-parando');
+
+    expect((await controle.situacaoDaBuscaAsync()).parando).toBe(true);
+  });
+
   it('pedido em job RODANDO só grava o pedido; o job continua RODANDO para o worker encerrar', async () => {
     await criarBusca('job-rodando');
     await new JobRepository().reivindicarProximoPendente();

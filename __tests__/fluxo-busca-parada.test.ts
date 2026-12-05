@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ehFimDaBusca, mensagemFinal, pedirParadaBusca, textoTempoRestante } from '../components/editais/fluxo-busca';
+import { ehFimDaBusca, enfileirarBuscaManual, mensagemFinal, pedirParadaBusca, textoTempoRestante } from '../components/editais/fluxo-busca';
 import type { ProgressoBusca } from '../lib/scraper/progresso-busca';
 
 const progresso = (etapa: ProgressoBusca['etapa']): ProgressoBusca => ({
@@ -67,5 +67,15 @@ describe('pedido de parada', () => {
       throw new Error('offline');
     });
     expect(resultado.ok).toBe(false);
+  });
+});
+
+describe('enfileirar busca com a parada pendente', () => {
+  it('409 mostra a mensagem do servidor, que diz que a busca anterior ainda está parando', async () => {
+    const mensagem = 'A busca anterior ainda está sendo interrompida. Tente de novo em alguns instantes.';
+    const resultado = await enfileirarBuscaManual(async () =>
+      new Response(JSON.stringify({ error: mensagem }), { status: 409 }),
+    );
+    expect(resultado).toEqual({ ok: false, motivo: 'em_andamento', mensagem });
   });
 });

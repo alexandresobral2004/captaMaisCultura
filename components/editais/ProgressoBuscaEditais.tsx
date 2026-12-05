@@ -16,6 +16,9 @@ const ROTULO_SITUACAO: Record<SituacaoPortal, string> = {
 }
 
 // Cor só reforça o texto: a situação também vem escrita
+// Depois desse tempo sem a etapa final, a janela fecha mesmo assim (o worker segue até o próximo ponto de parada)
+const TEMPO_LIMITE_PARADA_MS = 60 * 1000
+
 const CLASSE_SITUACAO: Record<SituacaoPortal, string> = {
   aguardando: "text-slate-500 dark:text-slate-400",
   consultando: "font-medium text-blue-700 dark:text-blue-300",
@@ -69,6 +72,17 @@ export function ProgressoBuscaEditais({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ativo, jobId])
 
+  // Com a parada pedida, a janela espera a etapa final; se o worker demorar demais, fecha assim mesmo
+  useEffect(() => {
+    if (!parando || !p || ehFimDaBusca(p)) return
+    const limite = setTimeout(() => {
+      onFinal({ ...p, etapa: "cancelada", atual: null, percentual: null, estimativaSegundos: null })
+    }, TEMPO_LIMITE_PARADA_MS)
+    return () => clearTimeout(limite)
+    // Só o início da parada arma o limite; as consultas seguintes não o reiniciam
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parando])
+
   if (!ativo) return null
 
   const coletando = !p || p.etapa === "coletando" || p.percentual === null
@@ -96,13 +110,11 @@ export function ProgressoBuscaEditais({
     setParando(true)
     setErroParada(null)
     const resultado = await pedirParadaBusca(jobId)
+    // Se deu certo, a próxima consulta traz a etapa cancelada e fecha a janela por onFinal
     if (!resultado.ok) {
       setParando(false)
       setErroParada(resultado.mensagem)
-      return
     }
-    // O pedido foi aceito: a janela fecha já, sem esperar o worker chegar a um ponto de parada
-    if (p) onFinal({ ...p, etapa: "cancelada", atual: null, percentual: null, estimativaSegundos: null })
   }
 
   const itens = p
