@@ -4,6 +4,9 @@ export const PRAZO_VARREDURA_MS = 20 * 60 * 1000;
 /** Teto de chamadas à IA (Jev e OpenAI) por varredura. Estimativa de 2026-11-08: ~400 triagens por semana. */
 export const MAX_CHAMADAS_IA_VARREDURA = 300;
 
+/** Teto separado para validação automática de editais (Jev validador). Independente da varredura. */
+export const MAX_CHAMADAS_VALIDACAO_AUTOMATICA = 50;
+
 export type MotivoParada = 'prazo' | 'limite_ia';
 
 export interface LimitesVarredura {

@@ -17,7 +17,6 @@ import { normalizarOrgao } from './padroes/orgao';
 import { camadaDocumento } from '../triagem/pontuacao';
 import { SCORE_ALTO, SCORE_MEDIO } from '../triagem/limiares';
 import { obterArmazenamento } from '../storage/armazenamento';
-import { validarSeEhEditalComJev } from '../filtros-ti/validador-edital-jev';
 
 type ResultadoExtracao = Awaited<ReturnType<typeof baixarELerPDFEdital>>;
 
@@ -371,9 +370,6 @@ export async function prepararEdital(edital: Edital): Promise<EditalPreparado> {
   // Persiste o PDF antes de devolver: a chave gravada vai para pdfSalvoEm
   const chavePdf = await persistirPdf(resultado, pdfEncontrado, edital, scoreFinal);
 
-  // Valida se é realmente um edital com Jev (detecta não-editais que escaparam dos filtros)
-  const validacaoJev = await validarSeEhEditalComJev(edital, resultado.texto || '');
-
   const campos: Partial<Edital> = {
     fonteConteudo: resultado.fonte,
     pdfSalvoEm: chavePdf || undefined,
@@ -383,12 +379,6 @@ export async function prepararEdital(edital: Edital): Promise<EditalPreparado> {
     modoAnaliseIA: 'completo',
     statusAnalise: emDuvida || duvidaDaTriagem ? 'duvida' : pdfEncontrado ? 'pendente' : 'sem_pdf',
   };
-
-  // Se Jev marca como não-edital, adiciona validação automática
-  if (!validacaoJev.ehEdital) {
-    campos.validacaoEdital = 'invalido';
-    campos.validacaoEditalMotivo = `[AUTOMÁTICO] ${validacaoJev.motivo}`;
-  }
 
   return {
     // Em dúvida, o texto fica guardado mas a análise automática espera a revisão de uma pessoa

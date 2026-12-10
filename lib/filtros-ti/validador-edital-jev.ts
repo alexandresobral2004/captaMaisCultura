@@ -2,10 +2,13 @@
  * Valida se um edital que passou pelos filtros é realmente um edital.
  * Detecta casos onde informações genéricas (listas, públicos, chamadas sem conteúdo)
  * escaparam do filtro inicial.
+ *
+ * Roda em background, fora do pipeline de Phase 1/Phase 2, com orçamento separado.
  */
 
 import type { Edital } from '../db/editais-store';
 import { consultarJev, type PerguntaNoul, JevError, jevDisponivel } from '../ai/jev';
+import { MAX_CHAMADAS_VALIDACAO_AUTOMATICA } from '../ai/orcamento-ia';
 
 const CONFIANCA_MINIMA = 0.75;
 
@@ -95,4 +98,26 @@ Use o título, descrição, PDF e URL para decidir. Texto muito curto ou genéri
     }
     return { ehEdital: true, confianca: 1.0, motivo: 'Erro ao consultar Jev (fallback: válido)' };
   }
+}
+
+// Estado de validação automática em background (orçamento separado)
+let validacaoAutoEm: { chamadas: number; limite: number } | null = null;
+
+export function iniciarValidacaoAutomatica(limite: number = MAX_CHAMADAS_VALIDACAO_AUTOMATICA): void {
+  validacaoAutoEm = { chamadas: 0, limite };
+}
+
+export function encerrarValidacaoAutomatica(): void {
+  validacaoAutoEm = null;
+}
+
+export function temOrcamentoValidacao(): boolean {
+  return validacaoAutoEm ? validacaoAutoEm.chamadas < validacaoAutoEm.limite : false;
+}
+
+/** Consome uma chamada do orçamento de validação. Retorna false se limite atingido. */
+export function reservarChamadaValidacao(): boolean {
+  if (!validacaoAutoEm || validacaoAutoEm.chamadas >= validacaoAutoEm.limite) return false;
+  validacaoAutoEm.chamadas++;
+  return true;
 }
