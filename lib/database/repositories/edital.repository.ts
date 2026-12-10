@@ -36,6 +36,10 @@ export interface CreateEditalDTO {
   tentativasAnalise?: number;
   statusRevisao?: 'pendente' | 'aprovado' | 'rejeitado';
   validadoManualmente?: boolean;
+  validacaoEdital?: 'valido' | 'invalido' | null;
+  validacaoEditalMotivo?: string | null;
+  validacaoEditalPor?: string | null;
+  validacaoEditalEm?: string | null;
   dataAprovacao?: string;
   modalidade?: string;
   abrangencia?: string;

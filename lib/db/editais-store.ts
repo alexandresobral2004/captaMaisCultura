@@ -115,6 +115,8 @@ export interface Edital {
   /** Validação manual (admin/editor). NULL = não avaliado. Distinta da Revisão Humana da análise de IA. */
   validacaoEdital?: 'valido' | 'invalido' | null;
   validacaoEditalMotivo?: string | null;
+  validacaoEditalPor?: string | null; // 'jev-auto' para automático, ou nome do usuário para manual
+  validacaoEditalEm?: string | null; // ISO timestamp
   aprovedoPor?: string;
   dataAprovacao?: Date;
   errosValidacao?: Array<{
@@ -245,6 +247,8 @@ function dbToEdital(row: any, analise?: any): Edital {
     validadoManualmente: Boolean(row.validadoManualmente ?? row.validado_manualmente) || undefined,
     validacaoEdital: row.validacaoEdital ?? row.validacao_edital ?? null,
     validacaoEditalMotivo: row.validacaoEditalMotivo ?? row.validacao_edital_motivo ?? null,
+    validacaoEditalPor: row.validacaoEditalPor ?? row.validacao_edital_por ?? null,
+    validacaoEditalEm: row.validacaoEditalEm ?? row.validacao_edital_em ?? null,
     dataAprovacao: (row.dataAprovacao ?? row.data_aprovacao) ? new Date(row.dataAprovacao ?? row.data_aprovacao) : undefined,
     tipoEdital: row.tipoEdital ?? row.tipo_edital ?? undefined,
     scoreValidacaoKeywords: row.scoreValidacaoKeywords ?? row.score_validacao_keywords ?? undefined,
@@ -314,6 +318,10 @@ function editalToDb(edital: Partial<Edital>): CreateEditalDTO {
     tentativasAnalise: edital.tentativasAnalise,
     statusRevisao: edital.statusRevisao,
     validadoManualmente: edital.validadoManualmente,
+    validacaoEdital: edital.validacaoEdital,
+    validacaoEditalMotivo: edital.validacaoEditalMotivo,
+    validacaoEditalPor: edital.validacaoEditalPor,
+    validacaoEditalEm: edital.validacaoEditalEm,
     dataAprovacao: edital.dataAprovacao ? new Date(edital.dataAprovacao).toISOString() : undefined,
     modalidade: edital.modalidade,
     abrangencia: classificarAbrangencia({ titulo: edital.titulo || '', orgao: edital.orgao, abrangencia: edital.abrangencia }),
@@ -526,5 +534,32 @@ export async function isEditalExcluido(id: string, link?: string): Promise<boole
   } catch (erro) {
     console.error(`❌ Erro ao verificar se edital ${id} está excluído:`, erro);
     return false;
+  }
+}
+
+/** Busca editais que passaram pelo pipeline mas ainda não foram validados automaticamente com Jev. */
+export async function getEditalsPendentes(): Promise<Edital[]> {
+  try {
+    const condicoes = [
+      isNull(editaisTable.deletedAt),
+      or(
+        isNull(editaisTable.validacaoEdital),
+        eq(editaisTable.validacaoEditalPor, 'manual')
+      )
+    ];
+    const rows = await db
+      .select()
+      .from(editaisTable)
+      .where(and(...condicoes)) as any[];
+
+    const editalIds = rows.map(r => r.id);
+    const analises = await Promise.all(
+      editalIds.map(id => analiseRepo.findByEditalId(id))
+    );
+
+    return rows.map((row, i) => dbToEdital(row, analises[i]));
+  } catch (erro) {
+    console.error('❌ Erro ao buscar editais pendentes de validação:', erro);
+    return [];
   }
 }

@@ -1,6 +1,8 @@
 import { JobRepository, TEMPO_SEM_ATUALIZACAO_MS } from './job-repository';
 import { iniciarOrcamentoVarredura, iniciarFaseAnalise, encerrarOrcamentoVarredura, orcamentoVarreduraEsgotado, reservarChamadaIA, pendentesDoOrcamento } from '../ai/orcamento-ia';
+import { iniciarValidacaoAutomatica, encerrarValidacaoAutomatica, temOrcamentoValidacao, reservarChamadaValidacao } from '../filtros-ti/validador-edital-jev';
 import { executarComLimite } from './concorrencia';
+import { executarValidacaoAutomatica } from './validacao-background';
 
 // Análises na OpenAI em paralelo por varredura (sugestão aceita: 3, para respeitar limites de taxa)
 const CONCORRENCIA_ANALISE = 3;
@@ -288,6 +290,26 @@ export class JobRunner {
           progresso.totalErros++;
           await this.repository.registrarErro(job.id, JobPhase.NOTIFICACAO, erro.message);
         }
+      }
+
+      // ============================================
+      // FASE 5: VALIDAÇÃO AUTOMÁTICA COM JEV (background)
+      // ============================================
+      job = await this.atualizarFase(job.id, JobPhase.VALIDACAO);
+      console.log(`✅ [JOB ${jobId}] FASE 5: Validando editais com Jev em background...`);
+
+      try {
+        iniciarValidacaoAutomatica();
+        const resultadoValidacao = await executarValidacaoAutomatica(async (validados, total) => {
+          console.log(`   Validados: ${validados}/${total}`);
+        });
+        encerrarValidacaoAutomatica();
+
+        console.log(`✅ Validação automática concluída: ${resultadoValidacao.validados} validados, ${resultadoValidacao.invalidos} marcados como não-editais`);
+      } catch (erro: any) {
+        console.error(`⚠️ Erro na validação automática:`, erro.message);
+        await this.repository.registrarErro(job.id, JobPhase.VALIDACAO, erro.message);
+        encerrarValidacaoAutomatica();
       }
 
       // ============================================

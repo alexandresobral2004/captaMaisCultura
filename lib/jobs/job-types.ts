@@ -17,7 +17,8 @@ export enum JobPhase {
   BUSCA = 'BUSCA',
   DOWNLOAD = 'DOWNLOAD',
   ANALISE = 'ANALISE',
-  NOTIFICACAO = 'NOTIFICACAO'
+  NOTIFICACAO = 'NOTIFICACAO',
+  VALIDACAO = 'VALIDACAO'
 }
 
 export interface JobProgresso {

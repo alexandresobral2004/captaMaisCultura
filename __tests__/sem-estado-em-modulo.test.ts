@@ -35,6 +35,7 @@ const ALLOWLIST: Readonly<Record<string, string>> = {
   'lib/scraper/padroes/carregar.ts:cache': 'Cache de 5 min dos padrões ativos, só para o registro de reconhecimento no funil; não altera decisão. Réplica pode ver padrão defasado por até 5 min, sem efeito na decisão.',
   'lib/ai/client.ts:clienteEmCache': 'Cliente de IA reaproveitado enquanto a chave não muda.',
   'lib/ai/orcamento-ia.ts:ativo': 'Orçamento da varredura em andamento: só existe no processo do worker que executa o job (um job por vez, pelo índice único) e é nulo fora da varredura, quando não limita.',
+  'lib/filtros-ti/validador-edital-jev.ts:validacaoAutoEm': 'Orçamento de validação automática em andamento: só existe durante Phase 5 do job, nulo fora dela. Um job por vez, sincronizado pelo índice único do banco.',
   'lib/jobs/scheduler.ts:taskAgendada': 'Handle da tarefa agendada; só o processo que agenda o mantém.',
   'lib/jobs/scheduler.ts:taskLimpezaLimites': 'Handle da tarefa de limpeza agendada; só o processo que agenda o mantém.',
 };
