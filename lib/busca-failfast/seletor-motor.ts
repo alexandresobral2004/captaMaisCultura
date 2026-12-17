@@ -11,8 +11,8 @@ import type { MotorBusca } from './tipos';
  * Ordem estrita de precedência:
  * 1. Kill-switch `FAILFAST_DESABILITADO=1` (ou `true`) -> sempre `'legado'`
  * 2. Escolha explícita do job (`configuracoes.chave = 'busca.motor.<jobId>'`) -> `'legado' | 'failfast'`
- * 3. Variável de ambiente `MOTOR_BUSCA_EDITAIS=failfast` -> `'failfast'`
- * 4. Padrão seguro -> `'legado'`
+ * 3. Variável de ambiente `MOTOR_BUSCA_EDITAIS=legado` -> `'legado'` (fallback)
+ * 4. Padrão -> `'failfast'`
  */
 
 export function failFastEstaDesabilitado(): boolean {
@@ -28,7 +28,7 @@ export function validarMotorBusca(valor: unknown): MotorBusca | null {
 export function resolverMotorBuscaPadrao(): MotorBusca {
   if (failFastEstaDesabilitado()) return 'legado';
   const envMotor = validarMotorBusca((process.env.MOTOR_BUSCA_EDITAIS ?? '').trim().toLowerCase());
-  return envMotor ?? 'legado';
+  return envMotor ?? 'failfast';
 }
 
 export function chaveConfigMotorJob(jobId: string): string {

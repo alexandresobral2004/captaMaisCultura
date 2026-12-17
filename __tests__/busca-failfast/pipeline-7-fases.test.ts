@@ -343,13 +343,13 @@ describe('Pipeline Fail-Fast em 7 Fases e Seletor Strategy Reversível', () => {
     expect(buscaEspelho.editalOriginalId).toBe('secult-orig-22');
   });
 
-  it('Seletor Strategy e Rollback em 1 passo: respeita default legado, escolha por job, env e kill-switch', async () => {
+  it('Seletor Strategy e Rollback em 1 passo: respeita default failfast, escolha por job, env e kill-switch', async () => {
     delete process.env.MOTOR_BUSCA_EDITAIS;
     delete process.env.FAILFAST_DESABILITADO;
 
-    // 1. Default seguro = legado
-    expect(resolverMotorBuscaPadrao()).toBe('legado');
-    expect(await resolverMotorBuscaParaJob('job-sem-override')).toBe('legado');
+    // 1. Default = failfast
+    expect(resolverMotorBuscaPadrao()).toBe('failfast');
+    expect(await resolverMotorBuscaParaJob('job-sem-override')).toBe('failfast');
 
     // 2. Escolha pontual de teste na UI para um job = failfast
     await gravarMotorBuscaDoJob('job-teste-ui', 'failfast');

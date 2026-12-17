@@ -8,6 +8,15 @@ vi.mock('../../lib/scraper/fetcher');
 vi.mock('../../lib/ai/analyzer');
 vi.mock('../../lib/scraper/pdf-downloader');
 vi.mock('../../lib/db/editais-store');
+vi.mock('../../lib/busca-failfast/seletor-motor', () => ({
+  resolverMotorBuscaParaJob: vi.fn().mockResolvedValue('legado'),
+  resolverMotorBuscaPadrao: vi.fn().mockReturnValue('legado'),
+  failFastEstaDesabilitado: vi.fn().mockReturnValue(false),
+  validarMotorBusca: vi.fn((valor) => valor === 'legado' || valor === 'failfast' ? valor : null),
+  chaveConfigMotorJob: vi.fn(),
+  gravarMotorBuscaDoJob: vi.fn(),
+  limparMotorBuscaDoJob: vi.fn(),
+}));
 
 describe('JobRunner', () => {
   let JobRunner: any;
