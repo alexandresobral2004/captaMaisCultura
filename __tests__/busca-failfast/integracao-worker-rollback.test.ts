@@ -62,8 +62,9 @@ describe('Integração End-to-End no Worker: Strategy Fail-Fast vs Rollback Lega
     expect(jobFf?.progresso?.motor).toBe('failfast');
     expect(jobFf?.progresso?.funilFailFast?.fases).toHaveLength(7);
 
-    // 2. Rollback imediato: próxima busca sem override (padrão = legado) usa 100% o motor original
+    // 2. Rollback imediato: próxima busca com override = legado (padrão agora é failfast) usa 100% o motor original
     await repo.enfileirar('job-legado-2', TipoJob.BUSCA_MANUAL);
+    await gravarMotorBuscaDoJob('job-legado-2', 'legado'); // Force legado explicitamente
     await db.insert(schema.buscasEditais).values({
       iniciadaEm: new Date().toISOString(),
       status: 'pendente',
