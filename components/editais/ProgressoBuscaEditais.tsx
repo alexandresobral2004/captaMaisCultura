@@ -6,6 +6,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import type { AndamentoPortal, EventoBusca, ProgressoBusca, SituacaoPortal } from "@/lib/scraper/progresso-busca"
+import type { ResumoFunilFailFast } from "@/lib/busca-failfast/tipos"
 import { consultarProgresso, ehFimDaBusca, pedirParadaBusca, textoTempoRestante } from "./fluxo-busca"
 
 const ROTULO_SITUACAO: Record<SituacaoPortal, string> = {
@@ -136,7 +137,14 @@ export function ProgressoBuscaEditais({
           <Sparkles className="absolute w-5 h-5 text-amber-500 animate-pulse" />
         </div>
         <div className="w-full">
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Buscando novos editais</h3>
+          <div className="flex items-center justify-center gap-2">
+            <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Buscando novos editais</h3>
+            {p?.motor === "failfast" && (
+              <span className="rounded-full bg-indigo-100 dark:bg-indigo-950/60 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                Fail-Fast
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">{situacao}</p>
         </div>
 
@@ -172,6 +180,8 @@ export function ProgressoBuscaEditais({
         )}
 
         {temPortais && p?.portais && <TabelaPortais portais={p.portais} />}
+
+        {p?.funilFailFast && <PainelFunilFailFast funil={p.funilFailFast} />}
 
         {p?.log && p.log.length > 0 && <LogBusca eventos={p.log} />}
 
@@ -276,6 +286,71 @@ function TabelaPortais({ portais }: { portais: AndamentoPortal[] }) {
             })}
           </tbody>
         </table>
+      </div>
+    </details>
+  )
+}
+
+function formatarMb(bytes: number): string {
+  if (bytes <= 0) return "0 KB"
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+/** Telemetria em tempo real das 7 fases de curto-circuito do motor Fail-Fast. */
+function PainelFunilFailFast({ funil }: { funil: ResumoFunilFailFast }) {
+  return (
+    <details className="w-full text-left">
+      <summary className="cursor-pointer text-sm font-medium text-indigo-700 dark:text-indigo-300">
+        Telemetria Fail-Fast (7 Fases) · {formatarMb(funil.bytesEconomizados)} poupados · {funil.chamadasIaEconomizadas} chamadas IA evitadas
+      </summary>
+      <div className="mt-2 space-y-2">
+        <div className="grid grid-cols-4 gap-1.5 text-center text-[11px]">
+          <div className="rounded bg-indigo-50 dark:bg-indigo-950/30 p-1.5">
+            <div className="font-semibold text-slate-900 dark:text-slate-100">{formatarMb(funil.bytesEconomizados)}</div>
+            <div className="text-slate-500 dark:text-slate-400">Banda poupada</div>
+          </div>
+          <div className="rounded bg-indigo-50 dark:bg-indigo-950/30 p-1.5">
+            <div className="font-semibold text-slate-900 dark:text-slate-100">{funil.chamadasIaEconomizadas}</div>
+            <div className="text-slate-500 dark:text-slate-400">IA poupadas</div>
+          </div>
+          <div className="rounded bg-indigo-50 dark:bg-indigo-950/30 p-1.5">
+            <div className="font-semibold text-slate-900 dark:text-slate-100">{funil.espelhosMinHash}</div>
+            <div className="text-slate-500 dark:text-slate-400">Espelhos MinHash</div>
+          </div>
+          <div className="rounded bg-indigo-50 dark:bg-indigo-950/30 p-1.5">
+            <div className="font-semibold text-slate-900 dark:text-slate-100">{funil.ocrAcionados}</div>
+            <div className="text-slate-500 dark:text-slate-400">OCR LlamaParse</div>
+          </div>
+        </div>
+        <div className="max-h-44 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          <table className="w-full text-xs">
+            <thead className="sticky top-0 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400">
+              <tr>
+                <th scope="col" className="text-left font-medium py-1 px-2">Fase</th>
+                <th scope="col" className="text-right font-medium py-1 pr-2">Entrada</th>
+                <th scope="col" className="text-right font-medium py-1 pr-2">Cortados</th>
+                <th scope="col" className="text-right font-medium py-1 pr-2">Passaram</th>
+                <th scope="col" className="text-left font-medium py-1 pr-2">Principais Cortes</th>
+              </tr>
+            </thead>
+            <tbody className="text-slate-700 dark:text-slate-200">
+              {funil.fases.map((f) => (
+                <tr key={f.fase} className="border-t border-slate-100 dark:border-slate-800">
+                  <td className="py-1 px-2 font-medium">{f.fase}</td>
+                  <td className="py-1 pr-2 text-right tabular-nums">{f.entraram}</td>
+                  <td className="py-1 pr-2 text-right tabular-nums text-amber-700 dark:text-amber-400">{f.descartados}</td>
+                  <td className="py-1 pr-2 text-right tabular-nums text-emerald-700 dark:text-emerald-400">{f.passaram}</td>
+                  <td className="py-1 pr-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    {f.topMotivos.length > 0
+                      ? f.topMotivos.map((m) => `${m.regra} (${m.qtd})`).join(", ")
+                      : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </details>
   )

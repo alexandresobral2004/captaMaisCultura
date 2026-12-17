@@ -16,6 +16,9 @@ import { saveEdital, Edital, isEditalExcluido } from '../db/editais-store';
 import crypto from 'crypto';
 import { pipelineLogger } from '../scraper/pipeline-logger';
 import { salvarNotificacao } from '../database/repositories/notificacao.repository';
+import { resolverMotorBuscaParaJob } from '../busca-failfast/seletor-motor';
+import { executarBuscaManualFailFast } from '../busca-failfast/adaptadores/busca-manual-adapter';
+import { executarVarreduraSemanalFailFast } from '../busca-failfast/adaptadores/varredura-semanal-adapter';
 
 // Intervalo do heartbeat e tempo sem heartbeat até o job ser considerado interrompido (5 min = 10 heartbeats perdidos)
 const HEARTBEAT_MS = 30 * 1000;
@@ -135,6 +138,14 @@ export class JobRunner {
       if (ehBuscaManual) {
         return await this.executarBuscaManualJob(jobId);
       }
+
+      const motorVarredura = await resolverMotorBuscaParaJob(jobId);
+      if (motorVarredura === 'failfast') {
+        console.log(`🚀 [JOB ${jobId}] Iniciando varredura semanal com motor Fail-Fast...`);
+        const progFailFast = await executarVarreduraSemanalFailFast(job.id, this.repository);
+        return await this.finalizarComSucesso(job.id, progFailFast);
+      }
+
       console.log(`🚀 [JOB ${jobId}] Iniciando varredura semanal de editais...`);
       // Prazo total e teto de chamadas à IA valem da busca até a análise (ver lib/ai/orcamento-ia.ts)
       iniciarOrcamentoVarredura(Date.now());
@@ -346,8 +357,14 @@ export class JobRunner {
     if (!busca) throw new Error(`Busca do job ${jobId} não encontrada`);
     await iniciarExecucaoBuscaAsync(busca.id);
 
+    const motor = await resolverMotorBuscaParaJob(jobId);
+
     try {
-      await executarBuscaManual(jobId, busca.id);
+      if (motor === 'failfast') {
+        await executarBuscaManualFailFast(jobId, busca.id);
+      } else {
+        await executarBuscaManual(jobId, busca.id);
+      }
       const jobFinal = await this.repository.finalizar(jobId, JobStatus.CONCLUIDO);
       return this.formatarResultado(jobFinal!);
     } catch (erro) {

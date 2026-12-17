@@ -8,6 +8,12 @@ import { JobRepository, TEMPO_PENDENTE_MS, TEMPO_SEM_ATUALIZACAO_MS, MENSAGEM_WO
 import { JobStatus, TipoJob } from '../jobs/job-types';
 import { ehConflitoDeFila } from '../jobs/enfileirar';
 import { MENSAGEM_BUSCA_CANCELADA } from './progresso-busca';
+import {
+  failFastEstaDesabilitado,
+  gravarMotorBuscaDoJob,
+  resolverMotorBuscaPadrao,
+} from '../busca-failfast/seletor-motor';
+import type { MotorBusca } from '../busca-failfast/tipos';
 
 /** Quantas buscas por novos editais podem ser iniciadas dentro da janela abaixo. */
 export const LIMITE_BUSCAS = 2;
@@ -32,6 +38,10 @@ export interface SituacaoBusca {
   /** Quando volta a ter busca disponível (só quando restantes = 0). */
   liberadaEm: string | null;
   podeBuscar: boolean;
+  /** Motor padrão ativo no ambiente ('legado' por padrão). */
+  motorPadrao?: MotorBusca;
+  /** Se o motor Fail-Fast está habilitado para seleção de teste. */
+  failFastDisponivel?: boolean;
 }
 
 export interface EstatisticasBusca {
@@ -86,6 +96,8 @@ export function situacaoDaBusca(sqlite: BetterSqlite3.Database, agora = new Date
       : null,
     liberadaEm,
     podeBuscar: restantes > 0 && !emAndamento,
+    motorPadrao: resolverMotorBuscaPadrao(),
+    failFastDisponivel: !failFastEstaDesabilitado(),
   };
 }
 
@@ -165,6 +177,8 @@ export async function situacaoDaBuscaAsync(agora = new Date(), executor: Consult
       : null,
     liberadaEm,
     podeBuscar: restantes > 0 && !emAndamento,
+    motorPadrao: resolverMotorBuscaPadrao(),
+    failFastDisponivel: !failFastEstaDesabilitado(),
   };
 }
 
@@ -189,7 +203,10 @@ const LOCK_INICIO_BUSCA = 'busca_manual_inicio';
  * (status 'pendente') na mesma transação. O lock serializa as tentativas; o índice único de jobs
  * continua sendo a trava final (conflito vira 'em_andamento').
  */
-export async function iniciarBuscaManualAsync(agora = new Date()): Promise<InicioBuscaManual> {
+export async function iniciarBuscaManualAsync(
+  agora = new Date(),
+  opcoes?: { motor?: MotorBusca },
+): Promise<InicioBuscaManual> {
   try {
     return await db.transaction(async (tx: Consulta) => {
       // Trava entre processos existe só no Postgres; no SQLite local não há concorrência entre processos a serializar
@@ -200,6 +217,9 @@ export async function iniciarBuscaManualAsync(agora = new Date()): Promise<Inici
 
       const jobId = crypto.randomUUID();
       await new JobRepository(tx).enfileirar(jobId, TipoJob.BUSCA_MANUAL);
+      if (opcoes?.motor) {
+        await gravarMotorBuscaDoJob(jobId, opcoes.motor, tx);
+      }
       const iso = agora.toISOString();
       const linhas = await tx.execute(sql`INSERT INTO buscas_editais (iniciada_em, atualizada_em, status, job_id) VALUES (${iso}, ${iso}, 'pendente', ${jobId}) RETURNING id`);
       const buscaId = idDaPrimeiraLinha(linhas);

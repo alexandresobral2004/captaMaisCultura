@@ -1,4 +1,5 @@
 import type { ProgressoBusca } from "@/lib/scraper/progresso-busca"
+import type { MotorBusca } from "@/lib/busca-failfast/tipos"
 
 /**
  * Lógica da busca manual na tela, sem React: enfileirar, consultar pelo jobId e reconhecer o fim.
@@ -12,8 +13,18 @@ export type ResultadoEnfileirar =
 type Buscador = (url: string, init?: RequestInit) => Promise<Response>
 
 /** POST da busca: 202 traz o jobId; 409 é busca já em andamento; 429 é limite semanal. */
-export async function enfileirarBuscaManual(fetchFn: Buscador = fetch): Promise<ResultadoEnfileirar> {
-  const res = await fetchFn("/api/editais/busca", { method: "POST" })
+export async function enfileirarBuscaManual(
+  fetchFn: Buscador = fetch,
+  opcoes?: { motor?: MotorBusca },
+): Promise<ResultadoEnfileirar> {
+  const init: RequestInit = opcoes?.motor
+    ? {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ motor: opcoes.motor }),
+      }
+    : { method: "POST" }
+  const res = await fetchFn("/api/editais/busca", init)
   const corpo: unknown = await res.json().catch(() => ({}))
   const erro = typeof corpo === "object" && corpo !== null && "error" in corpo && typeof corpo.error === "string" ? corpo.error : null
 

@@ -799,3 +799,26 @@ export const linksBloqueados = pgTable('links_bloqueados', {
   chaveUnica: uniqueIndex('uniq_links_bloqueados_chave').on(table.chave),
   dominioAtivoIdx: index('idx_links_bloqueados_dominio_ativo').on(table.dominio, table.ativo),
 }));
+
+// ============================================================
+// TABELAS ADITIVAS DO MOTOR DE BUSCA FAIL-FAST (100% independentes)
+// Sem FK para editais: reversíveis/inertes caso o motor volte para 'legado'.
+// ============================================================
+export const frontierHttpCache = pgTable('frontier_http_cache', {
+  urlHash: text('url_hash').primaryKey(),
+  urlCanonica: text('url_canonica').notNull(),
+  etag: text('etag'),
+  lastModified: text('last_modified'),
+  contentType: text('content_type'),
+  contentLength: integer('content_length'),
+  ultimoStatus: integer('ultimo_status'),
+  atualizadoEm: text('atualizado_em').$defaultFn(agoraIso),
+});
+
+export const editaisAssinaturas = pgTable('editais_assinaturas', {
+  editalId: text('edital_id').primaryKey(),
+  shingleK: integer('shingle_k').notNull().default(5),
+  assinaturaMinhash: text('assinatura_minhash').notNull(),
+  bandasLsh: text('bandas_lsh').notNull(),
+  criadoEm: text('criado_em').$defaultFn(agoraIso),
+});

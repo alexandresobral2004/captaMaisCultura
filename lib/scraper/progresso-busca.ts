@@ -1,4 +1,5 @@
 import { SCORE_MEDIO } from '../triagem/limiares';
+import type { MotorBusca, ResumoFunilFailFast } from '../busca-failfast/tipos';
 
 /**
  * Andamento da busca por novos editais. Cada busca tem o seu acumulador (criarAcumuladorBusca);
@@ -72,6 +73,10 @@ export interface ProgressoBusca {
   estimativaSegundos?: number | null;
   /** Log da busca: eventos por portal e da etapa, do mais antigo para o mais novo. */
   log?: EventoBusca[];
+  /** Motor utilizado na busca ('legado' padrão ou 'failfast' plugável). */
+  motor?: MotorBusca;
+  /** Telemetria em tempo real das 7 fases quando executada pelo motor Fail-Fast. */
+  funilFailFast?: ResumoFunilFailFast;
 }
 
 const vazio = (): ProgressoBusca => ({

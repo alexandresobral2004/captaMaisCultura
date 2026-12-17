@@ -21,6 +21,7 @@ import type { ProgressoBusca as ProgressoBuscaTipo } from "@/lib/scraper/progres
 import { UploadPdfModal } from "@/components/editais/UploadPdfModal";
 import { formatarDataBr } from '@/lib/utils/formatar-data';
 import type { SituacaoBusca } from '@/lib/scraper/controle-busca';
+import type { MotorBusca } from '@/lib/busca-failfast/tipos';
 
 function stripHtmlTags(html: string): string {
   if (!html) return '';
@@ -105,15 +106,24 @@ export default function EditaisPage() {
   // Busca parada pelo usuário: o resumo fica em tom neutro, e não de sucesso
   const [resumoBuscaCancelada, setResumoBuscaCancelada] = useState(false);
   const [jobBusca, setJobBusca] = useState<string | null>(null);
+  const [motorBusca, setMotorBusca] = useState<MotorBusca>('legado');
+  const [motorInicializado, setMotorInicializado] = useState(false);
 
   const carregarSituacaoBusca = useCallback(async () => {
     try {
       const res = await fetch('/api/editais/busca/situacao', { cache: 'no-store' });
-      if (res.ok) setSituacaoBusca(await res.json());
+      if (res.ok) {
+        const dados: SituacaoBusca = await res.json();
+        setSituacaoBusca(dados);
+        if (!motorInicializado && dados.motorPadrao) {
+          setMotorBusca(dados.motorPadrao);
+          setMotorInicializado(true);
+        }
+      }
     } catch {
       /* o botão fica sem contador */
     }
-  }, []);
+  }, [motorInicializado]);
 
   useEffect(() => {
     carregarSituacaoBusca();
@@ -125,7 +135,11 @@ export default function EditaisPage() {
     setError(null);
     setResumoBusca(null);
     try {
-      const r = await enfileirarBuscaManual();
+      const padraoAmbiente = situacaoBusca?.motorPadrao ?? 'legado';
+      const precisaEnviarMotor = motorBusca !== padraoAmbiente || motorBusca === 'failfast';
+      const r = precisaEnviarMotor
+        ? await enfileirarBuscaManual(fetch, { motor: motorBusca })
+        : await enfileirarBuscaManual();
       if (!r.ok) {
         setError(r.mensagem);
         setSearching(false);
@@ -378,14 +392,38 @@ export default function EditaisPage() {
             </Button>
             
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.25rem' }}>
-              <Button
-                onClick={handleBuscarEditais}
-                disabled={searching || (situacaoBusca !== null && !situacaoBusca.podeBuscar)}
-                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-              >
-                <Search className={searching ? 'animate-pulse' : ''} style={{ width: '0.875rem', height: '0.875rem' }} />
-                {searching ? 'Buscando novos editais...' : 'Buscar novos editais'}
-              </Button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                {situacaoBusca?.failFastDisponivel !== false && (
+                  <select
+                    aria-label="Selecionar motor de busca de editais"
+                    value={motorBusca}
+                    disabled={searching}
+                    onChange={(e) => setMotorBusca(e.target.value as MotorBusca)}
+                    style={{
+                      height: '2.25rem',
+                      padding: '0 0.625rem',
+                      borderRadius: 'var(--radius-md, 0.375rem)',
+                      border: '1px solid var(--color-border, #cbd5e1)',
+                      background: 'var(--color-surface, transparent)',
+                      color: 'var(--color-text, inherit)',
+                      fontSize: 'var(--font-size-xs, 0.75rem)',
+                      cursor: searching ? 'not-allowed' : 'pointer',
+                    }}
+                    title="Alterne entre o motor atual e o novo motor Fail-Fast para testar; volte para Padrão a qualquer momento"
+                  >
+                    <option value="legado">Motor: Padrão (Atual)</option>
+                    <option value="failfast">Motor: Fail-Fast (Teste)</option>
+                  </select>
+                )}
+                <Button
+                  onClick={handleBuscarEditais}
+                  disabled={searching || (situacaoBusca !== null && !situacaoBusca.podeBuscar)}
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                >
+                  <Search className={searching ? 'animate-pulse' : ''} style={{ width: '0.875rem', height: '0.875rem' }} />
+                  {searching ? 'Buscando novos editais...' : 'Buscar novos editais'}
+                </Button>
+              </div>
               {situacaoBusca && (
                 <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-muted)' }}>
                   {situacaoBusca.emAndamento

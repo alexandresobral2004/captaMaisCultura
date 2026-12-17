@@ -1,0 +1,96 @@
+{
+  "versao": "1.0.0",
+  "regras": [
+    {
+      "id": "R10_YARA_PDF_MAGIC_BYTES",
+      "descricao": "Valida assinatura binaria %PDF- e faixa fisica de tamanho para payloads PDF",
+      "acao": "exigir_formato",
+      "formatoAlvo": "pdf",
+      "janelaTextoChars": 0,
+      "magicBytesAscii": "%PDF-",
+      "tamanhoMinBytes": 1024,
+      "tamanhoMaxBytes": 41943040
+    },
+    {
+      "id": "R10_YARA_VETO_EXTRATO_CONTRATO",
+      "descricao": "Descarta extratos de contratos, termos aditivos e apostilamentos ja firmados",
+      "acao": "vetar",
+      "janelaTextoChars": 2500,
+      "padroesLiteral": [
+        "extrato de contrato",
+        "extrato de termo aditivo",
+        "extrato de apostilamento",
+        "extrato de rescisao",
+        "extrato de inexigibilidade",
+        "extrato de dispensa de licitacao"
+      ],
+      "excecoesLiteral": [
+        "edital de chamamento publico",
+        "edital de selecao publica",
+        "chamada publica n",
+        "anexo minuta"
+      ]
+    },
+    {
+      "id": "R10_YARA_VETO_HOMOLOGACAO_ATA",
+      "descricao": "Descarta atos pos-certame: homologacao, adjudicacao e atas de julgamento",
+      "acao": "vetar",
+      "janelaTextoChars": 2200,
+      "padroesLiteral": [
+        "termo de homologacao",
+        "aviso de homologacao",
+        "termo de adjudicacao",
+        "aviso de adjudicacao",
+        "ata de registro de precos",
+        "ata da sessao de julgamento",
+        "ata de abertura e julgamento"
+      ],
+      "excecoesLiteral": [
+        "das inscricoes",
+        "submissao de propostas"
+      ]
+    },
+    {
+      "id": "R10_YARA_VETO_RESULTADO_CONVOCACAO",
+      "descricao": "Descarta publicacoes de resultado final/preliminar ou lista de aprovados no cabecalho",
+      "acao": "vetar",
+      "janelaTextoChars": 1500,
+      "padroesLiteral": [
+        "resultado final do edital",
+        "resultado preliminar do edital",
+        "divulga o resultado final",
+        "torna publico o resultado final",
+        "lista final de aprovados",
+        "relacao final dos classificados",
+        "convocacao dos candidatos aprovados"
+      ],
+      "excecoesLiteral": [
+        "do objeto",
+        "periodo de inscricao"
+      ]
+    },
+    {
+      "id": "R10_YARA_VETO_PREGAO_BENS",
+      "descricao": "Descarta pregao de aquisicao de bens comuns e obras sem vinculo com fomento cultural ou P&D",
+      "acao": "vetar",
+      "janelaTextoChars": 3500,
+      "padroesLiteral": [
+        "pregao eletronico",
+        "pregao presencial",
+        "menor preco por item",
+        "menor preco por lote",
+        "aquisicao de combustivel",
+        "aquisicao de generos alimenticios",
+        "aquisicao de material de limpeza",
+        "aquisicao de medicamentos"
+      ],
+      "excecoesLiteral": [
+        "fomento cultural",
+        "subvencao economica",
+        "pesquisa cientifica",
+        "encomenda tecnologica",
+        "premio cultural"
+      ]
+    }
+  ]
+}

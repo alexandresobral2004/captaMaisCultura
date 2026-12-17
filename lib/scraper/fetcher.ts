@@ -174,6 +174,14 @@ export async function buscarEditaisPortais(observador?: ObservadorPortais): Prom
   const tempoTotal = ((Date.now() - tempoInicio) / 60000).toFixed(2);
   const sucessos = statusPortais.filter(p => p.sucesso).length;
   const totalEditais = statusPortais.reduce((sum, p) => sum + p.editaisRetornados, 0);
+
+  // Todos os portais falharam (ex.: sem DNS/rede): é falha da busca, não "0 editais"
+  if (statusPortais.length > 0 && sucessos === 0) {
+    const falhas = statusPortais.filter(p => !p.sucesso);
+    throw new Error(
+      `Nenhum portal respondeu (${falhas.length}/${statusPortais.length} falharam). Primeiro erro: ${falhas[0]?.nome}: ${falhas[0]?.erro}`,
+    );
+  }
   
   console.log('\n╔═══════════════════════════════════════════════════════════════════╗');
   console.log('║                     📊 RESUMO DE CONSULTAS                         ║');

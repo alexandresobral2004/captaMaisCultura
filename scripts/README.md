@@ -45,6 +45,28 @@ Menu oferece opções para:
 - **`teste-prosas.js`** — Testes do scraper Prosas
 - **`explore-prosas-api.js`** — Exploração da API Prosas
 
+### 🧹 Limpeza de Falsos Positivos (motor Fail-Fast)
+
+#### `auditar-limpar-falsos-positivos.ts`
+Audita os editais já baixados com as regras do motor Fail-Fast (`lib/busca-failfast/`) e remove os falsos positivos, bloqueando as URLs para não voltarem nas próximas buscas.
+
+Remove: itens marcados como **Inválido**, itens **descartados/fora do escopo** e itens não avaliados reprovados pelo Fail-Fast (restrição territorial fora do CE/NE/BR, prazo expirado, menu/institucional/notícia na URL, título pós-certame). Itens validados como **Válido** nunca são tocados.
+
+```bash
+npm run limpeza:auditar                      # Dry-Run: só lista, não altera nada
+npm run limpeza:aplicar                      # Backup do banco + bloqueio de URL + exclusão
+npm run limpeza:aplicar -- --apenas-novos    # Só os novos detectados pelo Fail-Fast
+```
+
+No SQLite local, o backup fica em `data/db/editais.db.bak-limpeza-<data>`. Para desfazer, restaure esse arquivo.
+
+#### `calibrar-failfast.ts`
+Mede Precisão, Revocação e F0.5 do motor Fail-Fast no Golden Dataset (`__tests__/fixtures/golden-dataset/`).
+
+```bash
+npm run failfast:calibrar
+```
+
 ### 🗄️ Banco de Dados
 
 - **`migrate-json-to-sqlite.ts`** — Migração de JSON para SQLite

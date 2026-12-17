@@ -463,6 +463,26 @@ export function criarTabelas(sqlite: Database.Database) {
     sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_motivos_edital_fonte ON motivos_pontuacao(edital_id, fonte);`);
     sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_motivos_fonte ON motivos_pontuacao(fonte);`);
 
+    sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS frontier_http_cache (
+        url_hash TEXT PRIMARY KEY,
+        url_canonica TEXT NOT NULL,
+        etag TEXT,
+        last_modified TEXT,
+        content_type TEXT,
+        content_length INTEGER,
+        ultimo_status INTEGER,
+        atualizado_em TEXT
+      );
+      CREATE TABLE IF NOT EXISTS editais_assinaturas (
+        edital_id TEXT PRIMARY KEY,
+        shingle_k INTEGER NOT NULL DEFAULT 5,
+        assinatura_minhash TEXT NOT NULL,
+        bandas_lsh TEXT NOT NULL,
+        criado_em TEXT
+      );
+    `);
+
     // Setup FTS
     criarFTS(sqlite);
   } catch (error) {
@@ -848,6 +868,27 @@ export function migrarSchema(sqlite: Database.Database) {
     sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_funil_decisoes_etapa ON funil_decisoes(etapa, resultado)`);
     // Duplicado ganhou resultado próprio: não conta mais como descartado
     sqlite.exec(`UPDATE funil_decisoes SET resultado = 'duplicado' WHERE etapa = 'duplicado' AND resultado = 'descartado'`);
+
+    // Tabelas aditivas do motor Fail-Fast (inertes quando motor = 'legado')
+    sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS frontier_http_cache (
+        url_hash TEXT PRIMARY KEY,
+        url_canonica TEXT NOT NULL,
+        etag TEXT,
+        last_modified TEXT,
+        content_type TEXT,
+        content_length INTEGER,
+        ultimo_status INTEGER,
+        atualizado_em TEXT
+      );
+      CREATE TABLE IF NOT EXISTS editais_assinaturas (
+        edital_id TEXT PRIMARY KEY,
+        shingle_k INTEGER NOT NULL DEFAULT 5,
+        assinatura_minhash TEXT NOT NULL,
+        bandas_lsh TEXT NOT NULL,
+        criado_em TEXT
+      );
+    `);
 
   } catch (error: any) {
     // Coluna já existe ou outro erro irrelevante — silenciar
