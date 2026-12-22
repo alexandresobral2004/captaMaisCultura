@@ -286,6 +286,21 @@ export function criarTabelas(sqlite: Database.Database) {
     `);
 
     sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS chaves_api (
+      id TEXT PRIMARY KEY,
+      nome TEXT NOT NULL,
+      hash TEXT NOT NULL UNIQUE,
+      prefixo TEXT NOT NULL,
+      webhook_url TEXT,
+      webhook_segredo TEXT,
+      ativa INTEGER NOT NULL DEFAULT 1,
+      criada_em TEXT NOT NULL,
+      ultimo_uso_em TEXT,
+      revogada_em TEXT
+    );
+    `);
+
+    sqlite.exec(`
     CREATE TABLE IF NOT EXISTS limites_taxa (
       chave TEXT PRIMARY KEY,
       contador INTEGER NOT NULL,

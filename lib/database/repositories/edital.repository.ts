@@ -1,4 +1,4 @@
-import { eq, desc, and, gte, lte, like, sql } from 'drizzle-orm';
+import { eq, desc, and, gte, lte, like, isNull, ne, or, sql } from 'drizzle-orm';
 import { editais, analiseIa, palavrasChave, arquivosAnexos, motivosPontuacao } from '../schema';
 import { BaseRepository, PaginatedResult } from './base.repository';
 
@@ -17,6 +17,13 @@ export interface ListEditalQuery {
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
   categoriaArea?: string;
+  /** Só editais abertos e não rejeitados na validação (API pública). */
+  publico?: boolean;
+  modalidade?: string;
+  /** Área temática (um dos valores de areasTematicas). */
+  areaTematica?: string;
+  /** ISO: só editais atualizados desde esta data. */
+  atualizadoDesde?: string;
 }
 
 export interface CreateEditalDTO {
@@ -426,6 +433,19 @@ export class EditalRepository extends BaseRepository {
     }
     if (query.categoriaArea) {
       conditions.push(eq(editais.categoriaArea, query.categoriaArea));
+    }
+    if (query.publico) {
+      conditions.push(gte(editais.dataLimite, new Date().toLocaleDateString('sv-SE')));
+      conditions.push(or(isNull(editais.validacaoEdital), ne(editais.validacaoEdital, 'invalido'))!);
+    }
+    if (query.modalidade) {
+      conditions.push(eq(editais.modalidade, query.modalidade));
+    }
+    if (query.areaTematica) {
+      conditions.push(like(editais.areasTematicas, `%"${query.areaTematica}"%`));
+    }
+    if (query.atualizadoDesde) {
+      conditions.push(gte(editais.atualizadoEm, query.atualizadoDesde));
     }
 
     const where = conditions.length ? and(...conditions) : undefined;

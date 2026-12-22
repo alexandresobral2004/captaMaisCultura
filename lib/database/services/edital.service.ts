@@ -3,6 +3,7 @@ import { AnaliseRepository, CreateAnaliseDTO } from '../repositories/analise.rep
 import { PalavraChaveRepository } from '../repositories/palavra-chave.repository';
 import { SearchRepository, SearchQuery } from '../repositories/search.repository';
 import { FileService } from './file.service';
+import { editalPublicoVisivel } from '../../api/edital-publico';
 
 /** Prazo (AAAA-MM-DD ou DD/MM/AAAA) anterior a hoje; prazo ausente ou "a confirmar" não conta como vencido. */
 export function prazoVencido(dataLimite?: string | null, hoje = new Date()): boolean {
@@ -42,6 +43,12 @@ export class EditalService {
     }
 
     return this.editalRepo.findAllNotDeleted(query);
+  }
+
+  /** Edital para a API pública: só se estiver aberto e não rejeitado (mesma regra da listagem pública). */
+  async buscarPublicoPorId(id: string) {
+    const edital = await this.editalRepo.findByIdNotDeleted(id);
+    return edital && editalPublicoVisivel(edital) ? edital : null;
   }
 
   async buscarPorId(id: string) {

@@ -40,6 +40,11 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // API pública de editais: autenticada por chave de API no próprio handler
+  if (pathname.startsWith('/api/public/')) {
+    return NextResponse.next();
+  }
+
   // Verificar se é uma rota que aceita token
   const aceitaToken = ROTAS_AUTENTICACAO_TOKEN.some(rota => pathname.startsWith(rota));
   
@@ -89,7 +94,8 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith('/api/v1/filtros') ||
       pathname.startsWith('/api/v1/portais') ||
       pathname.startsWith('/api/v1/prompts') ||
-      pathname.startsWith('/api/v1/itens-baixados')
+      pathname.startsWith('/api/v1/itens-baixados') ||
+      pathname.startsWith('/api/v1/chaves-api')
     ));
 
   if (isRestrictedRoute) {

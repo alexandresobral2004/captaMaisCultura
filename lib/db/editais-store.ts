@@ -6,6 +6,7 @@ import { eq, or, gte, and, isNull } from 'drizzle-orm';
 import { editais as editaisTable } from '../database/schema';
 import { classificarAbrangencia } from '../triagem/regiao';
 import { linkBloqueado } from '../scraper/links-bloqueados';
+import { dispararWebhooksEditalNovo } from '../api/webhook-edital';
 
 // ============================================================
 // INICIALIZAÇÃO DO DAEMON (DESABILITADA v3.0)
@@ -443,6 +444,8 @@ export async function saveEdital(edital: Partial<Edital> & { id: string }): Prom
       resultado = await repo.update(existente.id, merged);
     } else {
       resultado = await repo.create(dbData);
+      // Ponto único de gravação de edital novo (busca manual, varredura, failfast e jobs)
+      dispararWebhooksEditalNovo(resultado);
     }
 
     // Salvar analiseIA se fornecida

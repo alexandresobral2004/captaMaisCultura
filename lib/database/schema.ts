@@ -460,6 +460,21 @@ export const configuracoes = pgTable('configuracoes', {
   atualizadoEm: text('atualizado_em').notNull(),
 });
 
+// Chaves de acesso à API pública de editais, uma por sistema. Só o hash (sha256) da chave fica no banco.
+// webhook_segredo precisa ficar legível para assinar o HMAC do webhook; por isso fica restrito ao admin.
+export const chavesApi = pgTable('chaves_api', {
+  id: text('id').primaryKey(),
+  nome: text('nome').notNull(),
+  hash: text('hash').notNull().unique(),
+  prefixo: text('prefixo').notNull(),
+  webhookUrl: text('webhook_url'),
+  webhookSegredo: text('webhook_segredo'),
+  ativa: boolean('ativa').notNull().default(true),
+  criadaEm: text('criada_em').notNull(),
+  ultimoUsoEm: text('ultimo_uso_em'),
+  revogadaEm: text('revogada_em'),
+});
+
 // Contadores de limite de taxa (login, cadastro) compartilhados entre réplicas. expira_em em ms desde 1970.
 export const limitesTaxa = pgTable('limites_taxa', {
   chave: text('chave').primaryKey(),

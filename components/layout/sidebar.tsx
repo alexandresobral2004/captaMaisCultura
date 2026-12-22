@@ -63,6 +63,7 @@ const menuItems: MenuItem[] = [
       { href: "/configuracoes/logs", label: "Problemas do sistema", colorScheme: 'slate' },
       { href: "/configuracoes/filtros", label: "O que buscar", colorScheme: 'slate' },
       { href: "/configuracoes/portais", label: "Onde buscar", colorScheme: 'slate' },
+      { href: "/configuracoes/chaves-api", label: "Acesso à API de editais", colorScheme: 'slate' },
       { href: "/configuracoes/prompts", label: "Instruções da IA (avançado)", colorScheme: 'slate' },
       { href: "/configuracoes/sobre", label: "Sobre o sistema", colorScheme: 'slate' },
     ]

@@ -46,7 +46,7 @@ const PG_TABLES = [
   'projetos_cientificos', 'projetos', 'rag_chunks', 'logs_sistema',
   'prompts_historico', 'prompts_customizados', 'prompts_sistema',
   'jobs', 'buscas_editais', 'portais', 'editais', 'limites_taxa',
-  'configuracoes', 'notificacoes',
+  'configuracoes', 'notificacoes', 'chaves_api',
 ];
 
 if (IS_POSTGRES) {

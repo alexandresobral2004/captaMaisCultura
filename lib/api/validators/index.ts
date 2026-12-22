@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { erroWebhookUrl } from '@/lib/api/webhook-url';
 
 // Schema para criar edital
 export const CreateEditalSchema = z.object({
@@ -153,3 +154,34 @@ export function validateQuery<T>(schema: z.ZodSchema<T>, searchParams: URLSearch
 export function validateBody<T>(schema: z.ZodSchema<T>, body: any): T {
   return schema.parse(body);
 }
+
+// Webhook de edital: vazio = sem webhook. Só https (http fora de produção) e nunca host local/privado (SSRF)
+const WebhookUrlSchema = z.string().trim().max(500, 'URL do webhook muito longa').superRefine((valor, ctx) => {
+  if (valor === '') return;
+  const erro = erroWebhookUrl(valor);
+  if (erro) ctx.addIssue({ code: 'custom', message: erro });
+});
+
+// Criação de chave de API (um sistema solicitante)
+export const CriarChaveApiSchema = z.object({
+  nome: z.string().trim().min(2, 'Nome deve ter no mínimo 2 caracteres').max(100, 'Nome muito longo'),
+  webhookUrl: WebhookUrlSchema.optional(),
+});
+
+// Liberar/bloquear acesso e editar webhook (null remove o webhook)
+export const AtualizarChaveApiSchema = z.object({
+  ativa: z.boolean().optional(),
+  webhookUrl: WebhookUrlSchema.nullable().optional(),
+});
+
+// Filtros da API pública de editais. limit acima de 100 é reduzido a 100.
+export const ListEditaisPublicoQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).default(20).transform((valor) => Math.min(valor, 100)),
+  orgao: z.string().trim().max(200).optional(),
+  areaTematica: z.string().trim().max(200).optional(),
+  modalidade: z.string().trim().max(200).optional(),
+  atualizadoDesde: z.string().trim()
+    .refine((valor) => !Number.isNaN(Date.parse(valor)), 'atualizadoDesde deve ser uma data ISO')
+    .optional(),
+});
