@@ -10,6 +10,7 @@ import { gerarPadroes } from './padroes/gerador';
 import { normalizarOrgao } from './padroes/orgao';
 import { ehTipoItem, lerAmostrasValidadas, listarPadroes, paraRegras, salvarCandidato } from './padroes/repositorio';
 import { LIMIARES_PADRAO, type AmostraPadrao } from './padroes/tipos';
+import { registrarAmostraValidacao } from '../busca-failfast/fase7-governance/amostras-validacao';
 import { bloquearLinks, desbloquearLinks } from './links-bloqueados';
 import {
   planejarValidacao,
@@ -128,6 +129,18 @@ export async function executarValidacaoEdital(
       .update(itensBaixados)
       .set({ statusValidacao: status, validadoPor: usuarioId, validadoEm: agora, motivoValidacao: motivo, atualizadoEm: agora })
       .where(eq(itensBaixados.editalId, editalId));
+  });
+
+  // Alimenta o treinamento do motor Fail-Fast: toda validação manual vira amostra rotulada.
+  await registrarAmostraValidacao({
+    id: edital.id,
+    esperadoEditalValido: status === 'valido',
+    titulo: edital.titulo ?? '',
+    url: edital.link,
+    orgao: edital.orgao ?? '',
+    texto: edital.conteudoCompleto ?? edital.descricao ?? '',
+    motivo,
+    validadoEm: agora,
   });
 
   for (const { padraoId, palavra } of plano.correcoes) {

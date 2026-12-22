@@ -120,7 +120,7 @@ export function criarConfigPadraoFailFast(overrides?: Partial<ConfigExecucaoFail
     tauDuvida: 45,
     minBytesPdf: 15 * 1024, // 15 KB
     maxBytesPdf: 40 * 1024 * 1024, // 40 MB
-    minPaginasPdf: 2,
+    minPaginasPdf: 1, // Reduzido de 2 para capturar editais enxutos (uma página)
     maxPaginasPdf: 150,
     minPalavrasHtml: 500,
     maxPalavrasHtml: 80_000,

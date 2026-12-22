@@ -11,6 +11,8 @@ import type {
 } from '../tipos';
 import type { AutomatoAhoCorasick } from './aho-corasick';
 import type { CategoriaDicionarioEdital } from './dicionarios-secoes';
+import { obterModeloScorer } from '../fase7-governance/modelo-scorer';
+import { avaliarComRegressaoLogistica, extrairFeatures } from '../fase7-governance/scorer-regressao-logistica';
 import { validarPrazoPorJanelaProximidade } from './validador-temporal';
 
 /**
@@ -23,6 +25,32 @@ import { validarPrazoPorJanelaProximidade } from './validador-temporal';
 
 const REGEX_NUMERACAO_EDITAL =
   /\b(?:edital|chamada\s+p[uú]blica|chamamento\s+p[uú]blico|sele[cç][aã]o\s+p[uú]blica)[^\n]{0,40}?\bn[º°o.]?\s*\d{1,4}\s*\/\s*202\d\b/i;
+
+const REGEX_EDITAL_ENCERRADO = /\b(?:encerrado|conclu[íi]do|finalizado|fechado|divulgado|premiados?|agraciados?|adjudicad[oa]|homologad[oa])\b/i;
+
+function detectarEditalEncerrado(texto: string): boolean {
+  // Busca por palavras-chave de encerramento nos primeiros 5000 chars
+  const amostra = texto.slice(0, 5000);
+
+  // Conta ocorrências de palavras-chave
+  const matches = amostra.match(REGEX_EDITAL_ENCERRADO) || [];
+  if (matches.length > 0) return true;
+
+  // Padrões adicionais com contexto
+  const padroesCunho = [
+    /resultado\s+(?:divulgado|final|publicado)/i,
+    /sele[cç][aã]o\s+(?:encerrada|conclu[íi]da)/i,
+    /inscri[cç][aã]o\s+(?:finalizada|encerrada)/i,
+    /processo\s+(?:conclu[íi]do|finalizado)/i,
+    /candidatos?\s+(?:selecionados?|aprovados?)/i,
+  ];
+
+  for (const padrao of padroesCunho) {
+    if (padrao.test(amostra)) return true;
+  }
+
+  return false;
+}
 
 export interface ZonasPontuacao {
   urlEMetadados: number;   // 0..15
@@ -76,6 +104,53 @@ export function avaliarDocumentoProfundo(params: {
       secoesEncontradas: [],
       dataLimiteIso: null,
       motivos: [regiao.motivo ?? 'Restrição territorial'],
+    };
+  }
+
+  // 1.5. Checagem de edital já encerrado (Regra 15)
+  if (detectarEditalEncerrado(documento.textoLimpo)) {
+    return {
+      decisao: {
+        aprovado: false,
+        faseCorte: 'fase6_evaluation',
+        regra: 'R15_EDITAL_ENCERRADO',
+        motivo: 'Edital já encerrado ou com processo de seleção concluído',
+      },
+      statusSugerido: 'descartar',
+      scoreTotal: 0,
+      zonas: { urlEMetadados: 0, cabecalho: 0, corpoEstrutura: 0, territorioEPrazo: 0, penalidades: 0 },
+      eixoDetectado: candidato.eixoPortal === 'Pesquisa' ? 'Pesquisa' : 'Cultura',
+      abrangencia: 'Brasil',
+      secoesEncontradas: [],
+      dataLimiteIso: null,
+      motivos: ['Edital já encerrado ou seleção concluída'],
+    };
+  }
+
+  // 1.6. Scorer treinado (regressão logística): pega encerrados que a R15 não cobre.
+  // Limiar alto de propósito: no golden dataset todo edital aberto fica abaixo de 0.25.
+  const limiarScorer = Number(process.env.FAILFAST_LIMIAR_SCORER ?? '0.6');
+  const scorer = avaliarComRegressaoLogistica({
+    features: extrairFeatures({ id: candidato.urlCanonica, texto: documento.textoLimpo, hojeIso: config.hojeIso }),
+    modelo: obterModeloScorer(),
+    limiarDecisao: limiarScorer,
+  });
+  if (scorer.probEncerramentoPorModelo >= limiarScorer) {
+    return {
+      decisao: {
+        aprovado: false,
+        faseCorte: 'fase6_evaluation',
+        regra: 'R16_SCORER_ENCERRADO',
+        motivo: `Scorer treinado: ${scorer.scoreAjustado}% de chance de encerrado/inválido`,
+      },
+      statusSugerido: 'descartar',
+      scoreTotal: 0,
+      zonas: { urlEMetadados: 0, cabecalho: 0, corpoEstrutura: 0, territorioEPrazo: 0, penalidades: 0 },
+      eixoDetectado: candidato.eixoPortal === 'Pesquisa' ? 'Pesquisa' : 'Cultura',
+      abrangencia: 'Brasil',
+      secoesEncontradas: [],
+      dataLimiteIso: null,
+      motivos: ['Scorer treinado indica edital encerrado', ...scorer.motivosPrincipais],
     };
   }
 

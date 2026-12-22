@@ -116,16 +116,21 @@ export async function consultarBloqueiosEExistentesEmLote(
   const urlsJaProcessadas = new Set<string>();
   const idsJaProcessados = new Set<string>();
 
+  // A chave gravada no bloqueio (normalizarUrlBloqueio) guarda mais parâmetros que a canônica do
+  // motor; comparar só a chave crua deixava o link inválido passar. Registramos as duas formas.
+  // shortcut: lê todos os bloqueios ativos por chamada, trocar por consulta em lote se a tabela passar de ~10 mil.
+  const bloqueados = await db
+    .select({ chave: linksBloqueados.chave })
+    .from(linksBloqueados)
+    .where(eq(linksBloqueados.ativo, true));
+  for (const b of bloqueados) {
+    urlsBloqueadasOuExcluidas.add(b.chave);
+    const canonica = normalizarUrlCanonica(b.chave);
+    if (canonica) urlsBloqueadasOuExcluidas.add(canonica);
+  }
+
   for (const lote of fatiarEmLotes(urlsCanonicas)) {
     if (lote.length === 0) continue;
-    const bloqs = await db
-      .select({ chave: linksBloqueados.chave })
-      .from(linksBloqueados)
-      .where(and(inArray(linksBloqueados.chave, lote), eq(linksBloqueados.ativo, true)));
-    for (const b of bloqs) {
-      urlsBloqueadasOuExcluidas.add(b.chave);
-    }
-
     const edsPorLink = await db
       .select({
         id: editaisTable.id,

@@ -15,8 +15,12 @@ import {
 } from '../busca-failfast/seletor-motor';
 import type { MotorBusca } from '../busca-failfast/tipos';
 
-/** Quantas buscas por novos editais podem ser iniciadas dentro da janela abaixo. */
-export const LIMITE_BUSCAS = 2;
+/**
+ * Quantas buscas por novos editais podem ser iniciadas dentro da janela abaixo (padrão 2).
+ * Temporário: LIMITE_BUSCAS_SEMANA=999 na variável de ambiente praticamente remove o limite; sem a variável volta a 2.
+ */
+const limiteDoAmbiente = Number(process.env.LIMITE_BUSCAS_SEMANA);
+export const LIMITE_BUSCAS = Number.isInteger(limiteDoAmbiente) && limiteDoAmbiente > 0 ? limiteDoAmbiente : 2;
 /** Janela móvel (dias). */
 export const JANELA_DIAS = 7;
 /** Intervalo do heartbeat enquanto a busca roda. */

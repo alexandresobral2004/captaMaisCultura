@@ -139,3 +139,4 @@ base/
 
 # Backups de migração (valores antigos de pdf_path)
 /data/backups/
+/data/treinamento/
