@@ -35,6 +35,7 @@ export default function ChavesApiPage() {
   const [salvando, setSalvando] = useState(false);
   const [recemCriada, setRecemCriada] = useState<ChaveCriada | null>(null);
   const [copiado, setCopiado] = useState("");
+  const [origem, setOrigem] = useState("");
 
   const carregarChaves = async () => {
     try {
@@ -51,6 +52,7 @@ export default function ChavesApiPage() {
   };
 
   useEffect(() => {
+    setOrigem(window.location.origin);
     carregarChaves();
   }, []);
 
@@ -118,6 +120,28 @@ export default function ChavesApiPage() {
             Cada sistema que consome os editais recebe uma chave própria. A chave aparece uma única vez, na criação.
           </p>
         </div>
+
+        <Card>
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+            <strong>Link da API para enviar aos sistemas</strong>
+            <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+              <code style={{ wordBreak: "break-all", flex: 1 }}>{origem}/api/public/v1/editais</code>
+              <Button variant="outline" onClick={() => copiar(`${origem}/api/public/v1/editais`, "link")}>
+                <Copy style={{ width: "1rem", height: "1rem", marginRight: "0.25rem" }} />
+                {copiado === "link" ? "Copiado" : "Copiar"}
+              </Button>
+            </div>
+            <span style={{ fontSize: "var(--font-size-sm)" }}>
+              Um edital: <code>{origem}/api/public/v1/editais/{"{id}"}</code>. Envie a chave do sistema no header{" "}
+              <code>X-API-Key</code> (ou <code>Authorization: Bearer</code>). Filtros: <code>page</code>,{" "}
+              <code>limit</code> (máx. 100), <code>atualizadoDesde</code>, <code>orgao</code>,{" "}
+              <code>areaTematica</code>, <code>modalidade</code>.
+            </span>
+            <code style={{ wordBreak: "break-all", fontSize: "var(--font-size-sm)" }}>
+              {`curl -H "X-API-Key: SUA_CHAVE" "${origem}/api/public/v1/editais?limit=50"`}
+            </code>
+          </div>
+        </Card>
 
         {erro && (
           <div style={{
