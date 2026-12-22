@@ -5,6 +5,7 @@ import { scanTokenValido, extrairScanTokenDosHeaders } from '@/lib/api/scan-toke
 const ROTAS_PUBLICAS = [
   '/',
   '/login',
+  '/documentacao-api',
   '/api/v1/usuarios/cadastrar',
   '/api/v1/usuarios/login',
 ];

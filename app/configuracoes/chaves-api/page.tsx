@@ -140,6 +140,13 @@ export default function ChavesApiPage() {
             <code style={{ wordBreak: "break-all", fontSize: "var(--font-size-sm)" }}>
               {`curl -H "X-API-Key: SUA_CHAVE" "${origem}/api/public/v1/editais?limit=50"`}
             </code>
+            <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+              <span>Documentação completa (pública):</span>
+              <a href="/documentacao-api" target="_blank" rel="noreferrer"><code>{origem}/documentacao-api</code></a>
+              <Button variant="outline" onClick={() => copiar(`${origem}/documentacao-api`, "docs")}>
+                {copiado === "docs" ? "Copiado" : "Copiar"}
+              </Button>
+            </div>
           </div>
         </Card>
 
