@@ -8,6 +8,7 @@ import {
 } from '../../database/schema';
 import { saveEdital, type Edital } from '../../db/editais-store';
 import { editalJaProcessado } from '../../scraper/controle-busca';
+import { registrarItemFailFast } from './item-baixado';
 import { registrarDecisao, type EtapaFunil } from '../../scraper/funil';
 import { SCORE_ALTO, SCORE_MEDIO } from '../../triagem/limiares';
 import { obterArmazenamento } from '../../storage/armazenamento';
@@ -310,6 +311,17 @@ export async function persistirEditalFailFast(params: {
 
   if (assinaturaMinHash && !salvo.deletedAt) {
     await salvarAssinaturaMinHashBanco(salvo.id, assinaturaMinHash).catch(() => {});
+  }
+
+  if (!salvo.deletedAt) {
+    await registrarItemFailFast({
+      editalId: salvo.id,
+      orgao: salvo.orgao,
+      titulo: salvo.titulo,
+      link: salvo.link,
+      fonteConteudo: edital.fonteConteudo as 'pdf_s3' | 'pdf_link' | 'html_link',
+      documento,
+    });
   }
 
   registrarDecisao({
