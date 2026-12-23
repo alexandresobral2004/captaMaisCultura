@@ -2,9 +2,11 @@ import cron, { ScheduledTask } from 'node-cron';
 import { enfileirarVarredura, VarreduraEmAndamento } from './enfileirar';
 import { limparLimitesExpirados } from '../database/repositories/limites-taxa.repository';
 import { apagarLogsPipelineAntigos } from '../scraper/pipeline-eventos';
+import { retreinarScorer } from '../busca-failfast/fase7-governance/retreino-scorer';
 
 let taskAgendada: ScheduledTask | null = null;
 let taskLimpezaLimites: ScheduledTask | null = null;
+let taskRetreino: ScheduledTask | null = null;
 
 /**
  * Inicia o agendamento de varredura semanal
@@ -53,6 +55,16 @@ export function iniciarScheduler() {
     }
   });
 
+  // Retreino semanal do scorer do motor (domingo 03:00), com as validações manuais acumuladas
+  taskRetreino = cron.schedule('0 3 * * 0', async () => {
+    try {
+      const r = await retreinarScorer();
+      console.log(`🧠 [Retreino scorer] ${r.aplicado ? `modelo ${r.versao} aplicado` : 'modelo mantido'}: ${r.motivo} (${r.amostras} amostras, ${r.manuais} manuais)`);
+    } catch (erro) {
+      console.error('❌ Erro ao retreinar o scorer:', erro);
+    }
+  });
+
   console.log('✅ Agendador iniciado\n');
 }
 
@@ -67,6 +79,10 @@ export function pararScheduler() {
   if (taskLimpezaLimites) {
     taskLimpezaLimites.stop();
     taskLimpezaLimites = null;
+  }
+  if (taskRetreino) {
+    taskRetreino.stop();
+    taskRetreino = null;
   }
 }
 

@@ -38,6 +38,7 @@ const ALLOWLIST: Readonly<Record<string, string>> = {
   'lib/filtros-ti/validador-edital-jev.ts:validacaoAutoEm': 'Orçamento de validação automática em andamento: só existe durante Phase 5 do job, nulo fora dela. Um job por vez, sincronizado pelo índice único do banco.',
   'lib/jobs/scheduler.ts:taskAgendada': 'Handle da tarefa agendada; só o processo que agenda o mantém.',
   'lib/jobs/scheduler.ts:taskLimpezaLimites': 'Handle da tarefa de limpeza agendada; só o processo que agenda o mantém.',
+  'lib/jobs/scheduler.ts:taskRetreino': 'Handle da tarefa de retreino semanal do scorer; só o processo que agenda o mantém.',
 };
 
 interface ArquivoFonte {
