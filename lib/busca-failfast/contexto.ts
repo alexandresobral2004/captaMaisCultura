@@ -1,3 +1,4 @@
+import type { PadraoAtivo } from '../scraper/padroes/casar';
 import {
   type ConfigExecucaoFailFast,
   type FaseFailFast,
@@ -137,6 +138,8 @@ export interface ContextoExecucaoFailFast {
   readonly jobId: string;
   readonly config: ConfigExecucaoFailFast;
   readonly telemetria: TelemetriaExecucaoFailFast;
+  /** Padrões aprendidos ativos, carregados uma vez por busca. Vazio desliga o reconhecimento. */
+  readonly padroes: ReadonlyArray<PadraoAtivo>;
   reservarCotaOcr(): boolean;
   verificarCancelamento(): Promise<void>;
 }
@@ -144,6 +147,7 @@ export interface ContextoExecucaoFailFast {
 export function criarContextoExecucaoFailFast(params: {
   jobId: string;
   config?: Partial<ConfigExecucaoFailFast>;
+  padroes?: ReadonlyArray<PadraoAtivo>;
   verificarCancelamento?: () => Promise<void>;
 }): ContextoExecucaoFailFast {
   const config = criarConfigPadraoFailFast(params.config);
@@ -154,6 +158,7 @@ export function criarContextoExecucaoFailFast(params: {
     jobId: params.jobId,
     config,
     telemetria,
+    padroes: params.padroes ?? [],
     reservarCotaOcr(): boolean {
       if (!config.usarOcrLlamaParse) return false;
       if (ocrUsados >= config.maxOcrPorBusca) return false;

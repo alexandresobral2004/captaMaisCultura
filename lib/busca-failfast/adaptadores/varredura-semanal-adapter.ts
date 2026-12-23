@@ -12,6 +12,7 @@ import { saveEdital, type Edital } from '../../db/editais-store';
 import { executarComLimite } from '../../jobs/concorrencia';
 import { JobRepository } from '../../jobs/job-repository';
 import { JobPhase, type JobProgresso } from '../../jobs/job-types';
+import { carregarPadroesAtivos } from '../../scraper/padroes/carregar';
 import { pipelineLogger } from '../../scraper/pipeline-logger';
 import { criarContextoExecucaoFailFast } from '../contexto';
 import { descobrirCandidatosPortaisAtivos } from '../fase1-discovery/descobridor-portais';
@@ -49,7 +50,7 @@ export async function executarVarreduraSemanalFailFast(
   };
 
   iniciarOrcamentoVarredura(Date.now());
-  const ctx = criarContextoExecucaoFailFast({ jobId });
+  const ctx = criarContextoExecucaoFailFast({ jobId, padroes: await carregarPadroesAtivos() });
 
   // FASE 1 & 2 DO JOB: Discovery + URL Frontier O(1)
   await repo.atualizarFase(jobId, JobPhase.BUSCA, progresso);

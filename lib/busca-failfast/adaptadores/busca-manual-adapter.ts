@@ -6,6 +6,7 @@ import {
   type EstatisticasBusca,
 } from '../../scraper/controle-busca';
 import type { ObservadorPortais } from '../../scraper/fetcher';
+import { carregarPadroesAtivos } from '../../scraper/padroes/carregar';
 import { pipelineLogger } from '../../scraper/pipeline-logger';
 import {
   criarAcumuladorBusca,
@@ -58,6 +59,7 @@ export async function executarBuscaManualFailFast(
 
   const ctx = criarContextoExecucaoFailFast({
     jobId,
+    padroes: await carregarPadroesAtivos(),
     verificarCancelamento,
   });
 

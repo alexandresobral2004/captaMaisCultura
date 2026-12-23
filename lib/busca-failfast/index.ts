@@ -26,6 +26,8 @@ import {
   type ExtratorOcrFn,
 } from './fase4-parsing/ocr-llamaparse';
 import { aplicarFiltroGopherC4 } from './fase5-filtering/gopher-c4';
+import { aplicarPadroesAprendidos } from './fase5-filtering/padroes-aprendidos';
+import { registrarDecisao } from '../scraper/funil';
 import { MotorRegrasYara } from './fase5-filtering/yara-engine';
 import type { AutomatoAhoCorasick } from './fase6-evaluation/aho-corasick';
 import {
@@ -127,6 +129,26 @@ export function avaliarDocumentoExtraidoFailFast(params: {
   if (!yara.aprovado) {
     ctx.telemetria.registrarCorte('fase5_filtering', yara.regra ?? 'R10_YARA_VETO');
     return { status: 'descartado', decisao: yara, documento: docPosC4 };
+  }
+  // Padrões aprendidos (validação manual): palavra proibida no cabeçalho, só em padrão que decide
+  const padrao = aplicarPadroesAprendidos({
+    url: candidato.urlCanonica,
+    orgao: candidato.orgao,
+    texto: docPosC4.textoLimpo,
+    padroes: ctx.padroes,
+  });
+  if (!padrao.decisao.aprovado) {
+    ctx.telemetria.registrarCorte('fase5_filtering', padrao.decisao.regra ?? 'R17_PADRAO_PALAVRA_PROIBIDA');
+    return { status: 'descartado', decisao: padrao.decisao, documento: docPosC4 };
+  }
+  if (padrao.observacao) {
+    registrarDecisao({
+      editalId: candidato.idSugerido,
+      titulo: candidato.tituloInferido ?? candidato.orgao,
+      etapa: 'reconhecimento',
+      resultado: 'passou',
+      motivo: padrao.observacao,
+    });
   }
   ctx.telemetria.registrarAprovacao('fase5_filtering', 1);
 
